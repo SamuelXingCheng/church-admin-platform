@@ -3,21 +3,93 @@
  * Church Admin Platform - Front Controller
  */
 
-// 啟用嚴格型別與錯誤回報 (正式環境應關閉錯誤回報)
 declare(strict_types=1);
+
 error_reporting(E_ALL);
 ini_set('display_errors', '1');
 
-// 設定專案根目錄路徑
 define('BASE_PATH', dirname(__DIR__));
 
-// TODO: 載入 Composer Autoloader (後續執行 composer init 後啟用)
-// require BASE_PATH . '/vendor/autoload.php';
+try {
+    require_once BASE_PATH . '/app/Services/EnvLoader.php';
+    EnvLoader::load(BASE_PATH . '/.env');
+    require_once BASE_PATH . '/config/database.php';
 
-// TODO: 載入環境變數解析邏輯
-// 此處將實作讀取 .env 檔案並載入 $_ENV 的邏輯
+    // 1. 取得原始 URI 路徑
+    $requestUri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+    
+    // 2. 定義基礎路徑
+    $basePath = '/admin/public'; 
+    
+    // 3. 核心修正：逐步過濾路由字串
+    // 先剔除 /admin/public
+    $route = str_replace($basePath, '', $requestUri);
+    
+    // 再剔除 /index.php (關鍵：這能解決您目前遇到的錯誤)
+    $route = str_replace('/index.php', '', $route);
+    
+    // 如果過濾完是空的，代表是首頁
+    if ($route === '' || $route === '/') {
+        $route = '/';
+    }
 
-// TODO: 基礎路由系統 (Routing System)
-// 根據 URL 導向對應的 Controller
+    // 4. 路由分發
+    switch ($route) {
+        // 軌道 A: API - 第一階段解析
+        case '/api/ticket/parse':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            $controller = new TicketController();
+            $controller->parseOnly();
+            break;
 
-echo "System Initialized. Awaiting core logic integration.";
+        // 軌道 A: API - 第二階段確認建單
+        case '/api/ticket/create':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            $controller = new TicketController();
+            $controller->confirmCreate();
+            break;
+
+        // 軌道 A: 前端 - 管理員調度控制台
+        case '/admin/dispatch':
+            require_once BASE_PATH . '/views/admin/dispatch.php';
+            break;
+
+        // 軌道 B: 前端修繕表單頁面
+        case '/repair/apply':
+            require_once BASE_PATH . '/views/forms/repair.php';
+            break;
+
+        // 軌道 B: 後端接收修繕表單
+        case '/api/repair/submit':
+            require_once BASE_PATH . '/app/Controllers/RepairController.php';
+            $controller = new RepairController();
+            $controller->submit();
+            break;
+
+        // 測試頁面
+        case '/test':
+            require_once BASE_PATH . '/views/test.php';
+            break;
+
+        // 首頁
+        case '/':
+            echo "Church Admin Platform API is running.";
+            break;
+
+        // 找不到路徑時的回傳
+        default:
+            http_response_code(404);
+            echo json_encode([
+                'error' => 'Endpoint Not Found',
+                'debug_route' => $route
+            ]);
+            break;
+    }
+
+} catch (Throwable $e) {
+    http_response_code(500);
+    echo "<h1>系統致命錯誤 (Fatal Error)</h1>";
+    echo "<p>錯誤訊息：" . $e->getMessage() . "</p>";
+    echo "<p>發生檔案：" . $e->getFile() . " (第 " . $e->getLine() . " 行)</p>";
+    exit;
+}
