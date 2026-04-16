@@ -96,7 +96,12 @@ try {
             require_once BASE_PATH . '/app/Controllers/TicketController.php';
             (new TicketController())->updateBasic();
             break;
-            
+        
+        case '/api/tickets/projects':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->getProjects();
+            break;
+
         // API - 提交報價與生成 Token
         case '/api/quotes/submit':
             require_once BASE_PATH . '/app/Controllers/QuoteController.php';

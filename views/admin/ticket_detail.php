@@ -16,9 +16,8 @@
         .sidebar { flex: 1.2; min-width: 320px; }
         h2 { font-size: 17px; margin-top: 0; margin-bottom: 20px; color: var(--primary-color); border-left: 4px solid var(--primary-color); padding-left: 12px; }
         
-        /* 基本資訊輸入框樣式 */
-        .info-row { display: flex; padding: 8px 0; border-bottom: 1px solid #f1f5f9; align-items: center; }
-        .info-label { width: 100px; font-size: 14px; color: #718096; font-weight: 600; }
+        .info-row { display: flex; padding: 8px 0; border-bottom: 1px solid #f1f5f9; align-items: flex-start; }
+        .info-label { width: 100px; font-size: 14px; color: #718096; font-weight: 600; padding-top: 8px; }
         .info-value { flex: 1; }
         .form-control { width: 100%; padding: 8px 10px; border: 1px solid #ced4da; border-radius: 4px; font-size: 14px; box-sizing: border-box; background-color: #fff; color: #1a202c; font-family: inherit; }
         .form-control:focus { outline: none; border-color: #2b6cb0; box-shadow: 0 0 0 1px #2b6cb0; }
@@ -59,10 +58,16 @@
                     <div class="info-label">系統單號</div>
                     <div class="info-value"><input type="text" id="tNo" class="form-control" style="background:#edf2f7; font-weight:bold; color:#2b6cb0;" readonly></div>
                 </div>
+                
                 <div class="info-row">
                     <div class="info-label">行程名稱</div>
-                    <div class="info-value"><input type="text" id="tProjectName" class="form-control" placeholder="如：2026年全台特會"></div>
+                    <div class="info-value">
+                        <select id="tProjectNameSelect" class="form-control" onchange="toggleCustomProject(this.value, 'tProjectNameCustom')">
+                        </select>
+                        <input type="text" id="tProjectNameCustom" class="form-control" placeholder="請輸入新專案名稱" style="display:none; margin-top:8px;">
+                    </div>
                 </div>
+
                 <div class="info-row">
                     <div class="info-label">申請人</div>
                     <div class="info-value"><input type="text" id="tApplicant" class="form-control" placeholder="輸入申請人名稱"></div>
@@ -165,7 +170,37 @@
 const urlParams = new URLSearchParams(window.location.search);
 const ticketNo = urlParams.get('no');
 
-document.addEventListener('DOMContentLoaded', fetchDetail);
+// 切換自訂專案名稱的輸入框
+function toggleCustomProject(val, targetId) {
+    document.getElementById(targetId).style.display = val === 'custom' ? 'block' : 'none';
+}
+
+// 取得最終確定的專案名稱
+function getFinalProjectName(selectId, customId) {
+    const val = document.getElementById(selectId).value;
+    return val === 'custom' ? document.getElementById(customId).value.trim() : val;
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+    // 必須先載入選單，再載入詳細資料，否則選單會對應不到目前的值
+    await fetchProjects();
+    fetchDetail();
+});
+
+async function fetchProjects() {
+    try {
+        const res = await fetch('/admin/public/index.php/api/tickets/projects');
+        const result = await res.json();
+        if (res.ok && result.status === 'success') {
+            const select = document.getElementById('tProjectNameSelect');
+            select.innerHTML = '<option value="">一般工單 (不歸屬專案)</option>';
+            result.data.forEach(p => {
+                select.innerHTML += `<option value="${p}">${p}</option>`;
+            });
+            select.innerHTML += '<option value="custom">新增其他專案...</option>';
+        }
+    } catch (e) { console.error("無法載入專案列表", e); }
+}
 
 async function fetchDetail() {
     if(!ticketNo) return;
@@ -176,7 +211,26 @@ async function fetchDetail() {
             const details = result.data.details || {};
             
             document.getElementById('tNo').value = result.data.ticket_no;
-            document.getElementById('tProjectName').value = details.project_name || ''; // 讀取行程名稱
+            
+            // 處理專案名稱自動選取邏輯
+            const pName = details.project_name || '';
+            const selectEl = document.getElementById('tProjectNameSelect');
+            const customEl = document.getElementById('tProjectNameCustom');
+            
+            let optionExists = false;
+            for (let i = 0; i < selectEl.options.length; i++) {
+                if (selectEl.options[i].value === pName) { optionExists = true; break; }
+            }
+            
+            if (optionExists || pName === '') {
+                selectEl.value = pName;
+                customEl.style.display = 'none';
+            } else {
+                selectEl.value = 'custom';
+                customEl.value = pName;
+                customEl.style.display = 'block';
+            }
+
             document.getElementById('tApplicant').value = result.data.applicant_name || '';
             document.getElementById('tStartDate').value = details.start_date || '';
             document.getElementById('tEndDate').value = details.end_date || '';
@@ -200,11 +254,13 @@ async function fetchDetail() {
 
 async function saveBasicInfo() {
     try {
+        const finalProjectName = getFinalProjectName('tProjectNameSelect', 'tProjectNameCustom');
+        
         const response = await fetch('/admin/public/index.php/api/tickets/update_basic', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 ticket_no: ticketNo,
-                project_name: document.getElementById('tProjectName').value, // 傳送行程名稱
+                project_name: finalProjectName, // 傳送專案名稱
                 applicant_name: document.getElementById('tApplicant').value,
                 start_date: document.getElementById('tStartDate').value,
                 end_date: document.getElementById('tEndDate').value,

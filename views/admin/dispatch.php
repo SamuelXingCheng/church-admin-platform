@@ -5,14 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>建立工單 - 教會行政管理系統</title>
     <style>
-        /* 基礎樣式與商務色系 */
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f8; color: #333; margin: 0; padding: 15px; }
         .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid #2c3e50; padding-bottom: 10px; }
         .header h1 { margin: 0; color: #2c3e50; font-size: 22px; }
         .btn-link { background: #6c757d; color: white; text-decoration: none; padding: 8px 15px; border-radius: 4px; font-size: 14px; font-weight: bold; transition: background 0.2s; }
         .btn-link:hover { background: #5a6268; }
         
-        /* 響應式容器 */
         .container { display: flex; flex-direction: column; gap: 20px; max-width: 1400px; margin: 0 auto; }
         @media (min-width: 992px) { .container { flex-direction: row; align-items: flex-start; } }
 
@@ -20,13 +18,14 @@
         h2 { font-size: 16px; margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 10px; color: #2c3e50; margin-bottom: 20px; }
         
         .form-group { margin-bottom: 15px; }
-        .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+        .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
         .col { flex: 1; min-width: 140px; } 
         
         label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 13px; color: #4a5568; }
         input[type="text"], input[type="date"], input[type="time"], input[type="file"], select, textarea { 
             width: 100%; padding: 10px 12px; border: 1px solid #ced4da; border-radius: 4px; box-sizing: border-box; font-size: 14px; 
         }
+        select { background-color: #fff; }
         
         button { background-color: #2b6cb0; color: white; border: none; padding: 12px 15px; cursor: pointer; border-radius: 4px; font-size: 15px; font-weight: bold; width: 100%; transition: background 0.2s; }
         button:hover { background-color: #2c5282; }
@@ -45,10 +44,8 @@
             .itinerary-item { flex-direction: row; align-items: center; }
             .itinerary-item input.time-field { width: 120px; }
         }
-
         .itinerary-item .btn-remove { position: absolute; top: 10px; right: 10px; color: #e53e3e; font-weight: bold; border: none; background: none; cursor: pointer; padding: 5px; width: auto; }
         @media (min-width: 600px) { .itinerary-item .btn-remove { position: static; } }
-
         .overnight-tag { background: #805ad5; color: white; padding: 3px 8px; border-radius: 3px; font-size: 12px; display: none; margin-left: 5px; vertical-align: middle; }
     </style>
 </head>
@@ -78,8 +75,9 @@
                 <input type="text" id="applicantName" placeholder="如：南區 張弟兄">
             </div>
             <div class="col form-group">
-                <label>行程名稱 (選填)</label>
-                <input type="text" id="projectName" placeholder="如：2026年全台特會">
+                <label>行程名稱 (專案歸屬)</label>
+                <select id="projectNameSelect" onchange="toggleCustomProject(this.value, 'projectNameCustom')"></select>
+                <input type="text" id="projectNameCustom" placeholder="請輸入新專案名稱" style="display:none; margin-top:8px;">
             </div>
         </div>
         
@@ -146,6 +144,37 @@
 </div>
 
 <script>
+
+document.addEventListener('DOMContentLoaded', fetchProjects);
+
+async function fetchProjects() {
+    try {
+        const res = await fetch('/admin/public/index.php/api/tickets/projects');
+        const result = await res.json();
+        if (res.ok && result.status === 'success') {
+            const select = document.getElementById('projectNameSelect');
+            select.innerHTML = '<option value="">一般工單 (不歸屬專案)</option>';
+            // 將資料庫現有的行程名稱塞入選單
+            result.data.forEach(p => {
+                select.innerHTML += `<option value="${p}">${p}</option>`;
+            });
+            // 永遠保留一個新增專案的選項
+            select.innerHTML += '<option value="custom">➕ 新增其他專案...</option>';
+        }
+    } catch (e) { console.error("無法載入專案列表", e); }
+}
+
+// 切換自訂專案名稱的輸入框
+function toggleCustomProject(val, targetId) {
+    document.getElementById(targetId).style.display = val === 'custom' ? 'block' : 'none';
+}
+
+// 取得最終確定的專案名稱
+function getFinalProjectName(selectId, customId) {
+    const val = document.getElementById(selectId).value;
+    return val === 'custom' ? document.getElementById(customId).value.trim() : val;
+}
+
 async function parseMessage() {
     const btn = document.getElementById('parseBtn');
     const msg = document.getElementById('messageContent').value.trim();
@@ -167,8 +196,7 @@ async function parseMessage() {
 
     try {
         const res = await fetch('/admin/public/index.php/api/ticket/parse', {
-            method: 'POST',
-            body: formData
+            method: 'POST', body: formData
         });
         const result = await res.json();
         if (res.ok && result.status === 'success') {
@@ -249,8 +277,11 @@ async function confirmAndCreate() {
         action: row.querySelector('.act-field').value
     }));
 
+    // 使用 getFinalProjectName 函數抓取專案名稱
+    const finalProjectName = getFinalProjectName('projectNameSelect', 'projectNameCustom');
+
     const finalDetails = {
-        project_name: document.getElementById('projectName').value, // 儲存行程名稱
+        project_name: finalProjectName, 
         start_date: document.getElementById('adjStartDate').value,
         end_date: document.getElementById('adjEndDate').value,
         pax: document.getElementById('adjPax').value,

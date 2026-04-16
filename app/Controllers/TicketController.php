@@ -179,4 +179,20 @@ class TicketController
             echo json_encode(['error' => $e->getMessage()]);
         }
     }
+
+    /**
+     * 獲取所有專案(行程)名稱
+     */
+    public function getProjects(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            require_once BASE_PATH . '/app/Models/Ticket.php';
+            $projects = Ticket::getProjectNames();
+            echo json_encode(['status' => 'success', 'data' => $projects]);
+        } catch (Exception $e) {
+            http_response_code(500);
+            echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
 }

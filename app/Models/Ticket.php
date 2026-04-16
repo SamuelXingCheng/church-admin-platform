@@ -6,10 +6,7 @@ require_once BASE_PATH . '/config/database.php';
 
 class Ticket
 {
-    /**
-     * 建立新工單
-     */
-    public static function create(string $type, string $subCategory, string $applicantName, array $detailsJson): string
+    public static function create(string $type, string $subCategory, string $applicantName, array $details): string
     {
         $db = Database::getConnection();
         $ticketNo = 'TKT-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4));
@@ -18,10 +15,7 @@ class Ticket
         try {
             $db->beginTransaction();
 
-            $stmt = $db->prepare("
-                INSERT INTO tickets (ticket_no, type, sub_category, status, current_step, total_steps, applicant_name) 
-                VALUES (:ticket_no, :type, :sub_category, 'pending', 1, :total_steps, :applicant_name)
-            ");
+            $stmt = $db->prepare("INSERT INTO tickets (ticket_no, type, sub_category, status, current_step, total_steps, applicant_name) VALUES (:ticket_no, :type, :sub_category, 'pending', 1, :total_steps, :applicant_name)");
             $stmt->execute([
                 ':ticket_no'      => $ticketNo,
                 ':type'           => $type,
@@ -31,10 +25,19 @@ class Ticket
             ]);
             $ticketId = (int) $db->lastInsertId();
 
-            $stmtDetails = $db->prepare("INSERT INTO ticket_details (ticket_id, data_json) VALUES (:ticket_id, :data_json)");
+            $stmtDetails = $db->prepare("
+                INSERT INTO ticket_details 
+                (ticket_id, project_name, start_date, end_date, pax, remarks, itinerary_json) 
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            ");
             $stmtDetails->execute([
-                ':ticket_id' => $ticketId,
-                ':data_json' => json_encode($detailsJson, JSON_UNESCAPED_UNICODE)
+                $ticketId,
+                $details['project_name'] ?? null,
+                $details['start_date'] ?? null,
+                $details['end_date'] ?? null,
+                $details['pax'] ?? null,
+                $details['remarks'] ?? null,
+                json_encode($details['itinerary'] ?? [], JSON_UNESCAPED_UNICODE)
             ]);
 
             $db->commit();
@@ -45,16 +48,12 @@ class Ticket
         }
     }
 
-    /**
-     * 撈取所有工單 (包含明細與得標廠商名稱)
-     */
     public static function getAll(): array
     {
         $db = Database::getConnection();
-        
-        // 加入子查詢：自動抓取該工單下最新或已得標的廠商名稱
         $stmt = $db->prepare("
-            SELECT t.id, t.ticket_no, t.type, t.sub_category, t.status, t.applicant_name, t.created_at, td.data_json,
+            SELECT t.id, t.ticket_no, t.type, t.sub_category, t.status, t.applicant_name, t.created_at, 
+                   td.project_name, td.start_date, td.end_date, td.pax, td.remarks, td.itinerary_json,
                    (SELECT vendor_name_manual FROM quotes WHERE ticket_id = t.id ORDER BY is_selected DESC, id DESC LIMIT 1) as vendor_name
             FROM tickets t
             LEFT JOIN ticket_details td ON t.id = td.ticket_id
@@ -63,23 +62,28 @@ class Ticket
         $stmt->execute();
         $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+        // 為了不影響前端 JS 的寫法，後端在傳出時自動打包成 details 物件
         foreach ($results as &$row) {
-            $row['details'] = !empty($row['data_json']) ? json_decode($row['data_json'], true) : [];
+            $row['details'] = [
+                'project_name' => $row['project_name'],
+                'start_date'   => $row['start_date'],
+                'end_date'     => $row['end_date'],
+                'pax'          => $row['pax'],
+                'remarks'      => $row['remarks'],
+                'itinerary'    => !empty($row['itinerary_json']) ? json_decode($row['itinerary_json'], true) : []
+            ];
             $row['created_at'] = $row['created_at'] ?? ''; 
-            unset($row['data_json']); 
+            unset($row['project_name'], $row['start_date'], $row['end_date'], $row['pax'], $row['remarks'], $row['itinerary_json']);
         }
-        
         return $results;
     }
 
-    /**
-     * 撈取單一工單詳細資料 (加入 approval_token 抓取)
-     */
     public static function getByNo(string $ticketNo): ?array
     {
         $db = Database::getConnection();
         $stmt = $db->prepare("
-            SELECT t.id, t.ticket_no, t.type, t.sub_category, t.status, t.applicant_name, t.created_at, td.data_json,
+            SELECT t.id, t.ticket_no, t.type, t.sub_category, t.status, t.applicant_name, t.created_at, 
+                   td.project_name, td.start_date, td.end_date, td.pax, td.remarks, td.itinerary_json,
                    (SELECT vendor_name_manual FROM quotes WHERE ticket_id = t.id ORDER BY is_selected DESC, id DESC LIMIT 1) as vendor_name,
                    (SELECT token FROM approvals WHERE ticket_id = t.id AND status = 'approved' ORDER BY id DESC LIMIT 1) as approval_token
             FROM tickets t
@@ -90,40 +94,68 @@ class Ticket
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if ($row) {
-            $row['details'] = !empty($row['data_json']) ? json_decode($row['data_json'], true) : [];
+            $row['details'] = [
+                'project_name' => $row['project_name'],
+                'start_date'   => $row['start_date'],
+                'end_date'     => $row['end_date'],
+                'pax'          => $row['pax'],
+                'remarks'      => $row['remarks'],
+                'itinerary'    => !empty($row['itinerary_json']) ? json_decode($row['itinerary_json'], true) : []
+            ];
             $row['created_at'] = $row['created_at'] ?? ''; 
-            unset($row['data_json']);
+            unset($row['project_name'], $row['start_date'], $row['end_date'], $row['pax'], $row['remarks'], $row['itinerary_json']);
             return $row;
         }
         return null;
     }
 
-    /**
-     * 更新 JSON 明細中的行程
-     */
-    public static function updateItinerary(string $ticketNo, array $newItinerary): bool
+    public static function updateBasic(string $ticketNo, string $applicantName, array $newDetails): bool
     {
         $db = Database::getConnection();
-        
         $stmtFind = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
         $stmtFind->execute([$ticketNo]);
         $ticketId = $stmtFind->fetchColumn();
         if (!$ticketId) return false;
 
-        $stmtData = $db->prepare("SELECT data_json FROM ticket_details WHERE ticket_id = ?");
-        $stmtData->execute([$ticketId]);
-        $json = $stmtData->fetchColumn();
-        
-        $details = $json ? json_decode($json, true) : [];
-        $details['itinerary'] = $newItinerary; // 覆蓋舊行程
+        $db->beginTransaction();
+        try {
+            $stmtTk = $db->prepare("UPDATE tickets SET applicant_name = ? WHERE id = ?");
+            $stmtTk->execute([$applicantName, $ticketId]);
 
-        $stmtUp = $db->prepare("UPDATE ticket_details SET data_json = ? WHERE ticket_id = ?");
-        return $stmtUp->execute([json_encode($details, JSON_UNESCAPED_UNICODE), $ticketId]);
+            $stmtUp = $db->prepare("
+                UPDATE ticket_details 
+                SET project_name = ?, start_date = ?, end_date = ?, pax = ?, remarks = ?
+                WHERE ticket_id = ?
+            ");
+            $stmtUp->execute([
+                $newDetails['project_name'] ?? null,
+                $newDetails['start_date'] ?? null,
+                $newDetails['end_date'] ?? null,
+                $newDetails['pax'] ?? null,
+                $newDetails['remarks'] ?? null,
+                $ticketId
+            ]);
+
+            $db->commit();
+            return true;
+        } catch (Exception $e) {
+            $db->rollBack();
+            throw new Exception("更新基本資訊失敗：" . $e->getMessage());
+        }
     }
 
-    /**
-     * 更新工單狀態
-     */
+    public static function updateItinerary(string $ticketNo, array $newItinerary): bool
+    {
+        $db = Database::getConnection();
+        $stmtFind = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
+        $stmtFind->execute([$ticketNo]);
+        $ticketId = $stmtFind->fetchColumn();
+        if (!$ticketId) return false;
+
+        $stmtUp = $db->prepare("UPDATE ticket_details SET itinerary_json = ? WHERE ticket_id = ?");
+        return $stmtUp->execute([json_encode($newItinerary, JSON_UNESCAPED_UNICODE), $ticketId]);
+    }
+
     public static function updateStatus(string $ticketNo, string $status): bool
     {
         $db = Database::getConnection();
@@ -132,43 +164,17 @@ class Ticket
     }
 
     /**
-     * 更新工單基本資訊 (包含主檔與 JSON 明細)
+     * 動態撈取所有不重複的「行程名稱」
      */
-    public static function updateBasic(string $ticketNo, string $applicantName, array $newDetails): bool
+    public static function getProjectNames(): array
     {
         $db = Database::getConnection();
-        
-        $stmtFind = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
-        $stmtFind->execute([$ticketNo]);
-        $ticketId = $stmtFind->fetchColumn();
-        if (!$ticketId) return false;
-
-        $db->beginTransaction();
-        try {
-            // 1. 更新主檔的申請人名稱
-            $stmtTk = $db->prepare("UPDATE tickets SET applicant_name = ? WHERE id = ?");
-            $stmtTk->execute([$applicantName, $ticketId]);
-
-            // 2. 獲取並更新 JSON 明細
-            $stmtData = $db->prepare("SELECT data_json FROM ticket_details WHERE ticket_id = ?");
-            $stmtData->execute([$ticketId]);
-            $json = $stmtData->fetchColumn();
-
-            $details = $json ? json_decode($json, true) : [];
-            $details['project_name'] = $newDetails['project_name'] ?? $details['project_name'] ?? '';
-            $details['start_date'] = $newDetails['start_date'] ?? $details['start_date'] ?? '';
-            $details['end_date'] = $newDetails['end_date'] ?? $details['end_date'] ?? '';
-            $details['pax'] = $newDetails['pax'] ?? $details['pax'] ?? '';
-            $details['remarks'] = $newDetails['remarks'] ?? $details['remarks'] ?? '';
-
-            $stmtUp = $db->prepare("UPDATE ticket_details SET data_json = ? WHERE ticket_id = ?");
-            $stmtUp->execute([json_encode($details, JSON_UNESCAPED_UNICODE), $ticketId]);
-
-            $db->commit();
-            return true;
-        } catch (Exception $e) {
-            $db->rollBack();
-            throw new Exception("更新基本資訊失敗：" . $e->getMessage());
-        }
+        $stmt = $db->query("
+            SELECT DISTINCT project_name 
+            FROM ticket_details 
+            WHERE project_name IS NOT NULL AND TRIM(project_name) != '' 
+            ORDER BY project_name ASC
+        ");
+        return $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
 }
