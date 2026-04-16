@@ -111,4 +111,41 @@ class TicketController
             echo json_encode(['error' => $e->getMessage()]);
         }
     }
+
+    public function updateItinerary(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') return;
+        $input = json_decode(file_get_contents('php://input'), true);
+        
+        try {
+            Ticket::updateItinerary($input['ticket_no'], $input['itinerary']);
+            echo json_encode(['status' => 'success']);
+        } catch (Exception $e) {
+            http_response_code(500); echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * 接收並更新工單基本資訊
+     */
+    public function updateBasic(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') return;
+        $input = json_decode(file_get_contents('php://input'), true);
+        
+        try {
+            Ticket::updateBasic($input['ticket_no'], $input['applicant_name'], [
+                'start_date' => $input['start_date'] ?? '',
+                'end_date'   => $input['end_date'] ?? '',
+                'pax'        => $input['pax'] ?? '',
+                'remarks'    => $input['remarks'] ?? ''
+            ]);
+            echo json_encode(['status' => 'success']);
+        } catch (Exception $e) {
+            http_response_code(500); 
+            echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
 }

@@ -82,6 +82,21 @@ try {
             require_once BASE_PATH . '/views/admin/ticket_detail.php';
             break;
 
+        case '/api/quotes/submit_manual':
+            require_once BASE_PATH . '/app/Controllers/QuoteController.php';
+            (new QuoteController())->submitManual();
+            break;
+
+        case '/api/tickets/update_itinerary':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->updateItinerary();
+            break;
+
+        case '/api/tickets/update_basic':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->updateBasic();
+            break;
+            
         // API - 提交報價與生成 Token
         case '/api/quotes/submit':
             require_once BASE_PATH . '/app/Controllers/QuoteController.php';

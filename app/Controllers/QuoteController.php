@@ -135,4 +135,65 @@ class QuoteController
             echo json_encode(['error' => $e->getMessage()]);
         }
     }
+
+    /**
+     * 手動上傳報價單圖檔並生成簽核
+     */
+    public function submitManual(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') return;
+
+        $ticketNo = $_POST['ticket_no'] ?? '';
+        $vendorName = $_POST['vendor_name'] ?? '';
+        $amount = $_POST['amount'] ?? 0;
+
+        if (!isset($_FILES['quote_file']) || $_FILES['quote_file']['error'] !== UPLOAD_ERR_OK) {
+            http_response_code(400); echo json_encode(['error' => '請上傳報價單圖檔。']); return;
+        }
+
+        try {
+            // 1. 儲存檔案
+            $file = $_FILES['quote_file'];
+            $uploadDir = BASE_PATH . '/public/uploads/quotes/';
+            if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
+            $extension = pathinfo($file['name'], PATHINFO_EXTENSION);
+            $newFileName = 'quote_' . date('YmdHis') . '_' . substr(uniqid(), -5) . '.' . $extension;
+            if (!move_uploaded_file($file['tmp_name'], $uploadDir . $newFileName)) {
+                throw new Exception("檔案儲存失敗");
+            }
+            $fileUrl = '/admin/public/uploads/quotes/' . $newFileName;
+
+            require_once BASE_PATH . '/config/database.php';
+            $db = Database::getConnection();
+            $db->beginTransaction();
+
+            $stmtFind = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
+            $stmtFind->execute([$ticketNo]);
+            $ticketId = $stmtFind->fetchColumn();
+
+            // 2. 寫入報價與簽核
+            $stmt = $db->prepare("INSERT INTO quotes (ticket_id, vendor_name_manual, amount, quote_file_path) VALUES (?, ?, ?, ?)");
+            $stmt->execute([$ticketId, $vendorName, $amount, $fileUrl]);
+
+            $secret = $_ENV['HASH_SECRET_KEY'] ?? 'default_secret';
+            $token = hash_hmac('sha256', uniqid((string)mt_rand(), true), $secret);
+
+            $stmtApp = $db->prepare("INSERT INTO approvals (ticket_id, step_number, role_name, approver_name, status, token) VALUES (?, 1, '', '', 'pending', ?)");
+            $stmtApp->execute([$ticketId, $token]);
+
+            $stmtTk = $db->prepare("UPDATE tickets SET status = 'approving' WHERE id = ?");
+            $stmtTk->execute([$ticketId]);
+
+            $db->commit();
+
+            $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http";
+            $domain = $_SERVER['HTTP_HOST'];
+            echo json_encode(['status' => 'success', 'approval_url' => "{$protocol}://{$domain}/admin/public/index.php/approve?token={$token}"]);
+
+        } catch (Exception $e) {
+            if (isset($db)) $db->rollBack();
+            http_response_code(500); echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
 }
