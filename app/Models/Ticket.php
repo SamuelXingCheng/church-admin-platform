@@ -155,6 +155,7 @@ class Ticket
             $json = $stmtData->fetchColumn();
 
             $details = $json ? json_decode($json, true) : [];
+            $details['project_name'] = $newDetails['project_name'] ?? $details['project_name'] ?? '';
             $details['start_date'] = $newDetails['start_date'] ?? $details['start_date'] ?? '';
             $details['end_date'] = $newDetails['end_date'] ?? $details['end_date'] ?? '';
             $details['pax'] = $newDetails['pax'] ?? $details['pax'] ?? '';

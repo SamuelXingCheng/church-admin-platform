@@ -60,6 +60,10 @@
                     <div class="info-value"><input type="text" id="tNo" class="form-control" style="background:#edf2f7; font-weight:bold; color:#2b6cb0;" readonly></div>
                 </div>
                 <div class="info-row">
+                    <div class="info-label">行程名稱</div>
+                    <div class="info-value"><input type="text" id="tProjectName" class="form-control" placeholder="如：2026年全台特會"></div>
+                </div>
+                <div class="info-row">
                     <div class="info-label">申請人</div>
                     <div class="info-value"><input type="text" id="tApplicant" class="form-control" placeholder="輸入申請人名稱"></div>
                 </div>
@@ -172,6 +176,7 @@ async function fetchDetail() {
             const details = result.data.details || {};
             
             document.getElementById('tNo').value = result.data.ticket_no;
+            document.getElementById('tProjectName').value = details.project_name || ''; // 讀取行程名稱
             document.getElementById('tApplicant').value = result.data.applicant_name || '';
             document.getElementById('tStartDate').value = details.start_date || '';
             document.getElementById('tEndDate').value = details.end_date || '';
@@ -199,6 +204,7 @@ async function saveBasicInfo() {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 ticket_no: ticketNo,
+                project_name: document.getElementById('tProjectName').value, // 傳送行程名稱
                 applicant_name: document.getElementById('tApplicant').value,
                 start_date: document.getElementById('tStartDate').value,
                 end_date: document.getElementById('tEndDate').value,
@@ -340,7 +346,7 @@ async function submitManualQuote(event) {
             linkBox.querySelector('a').innerText = result.approval_url;
             
             document.getElementById('tStatus').value = 'approving';
-            saveStatus(); // 同步更新狀態
+            saveStatus(); 
             fetchQuotes(); 
             alert('報價資料已建立，簽核連結生成完畢。');
         } else {

@@ -72,9 +72,15 @@
             </select>
         </div>
 
-        <div class="form-group">
-            <label>申請人姓名 / 單位</label>
-            <input type="text" id="applicantName" placeholder="如：南區 張弟兄">
+        <div class="row">
+            <div class="col form-group">
+                <label>申請人姓名 / 單位</label>
+                <input type="text" id="applicantName" placeholder="如：南區 張弟兄">
+            </div>
+            <div class="col form-group">
+                <label>行程名稱 (選填)</label>
+                <input type="text" id="projectName" placeholder="如：2026年全台特會">
+            </div>
         </div>
         
         <div class="form-group">
@@ -155,7 +161,6 @@ async function parseMessage() {
     document.getElementById('adjustmentPanel').style.display = 'none';
     document.getElementById('finalPanel').style.display = 'none';
 
-    // 改用 FormData 同時傳送文字與檔案
     const formData = new FormData();
     formData.append('message', msg);
     if (imgFile) formData.append('image', imgFile);
@@ -245,6 +250,7 @@ async function confirmAndCreate() {
     }));
 
     const finalDetails = {
+        project_name: document.getElementById('projectName').value, // 儲存行程名稱
         start_date: document.getElementById('adjStartDate').value,
         end_date: document.getElementById('adjEndDate').value,
         pax: document.getElementById('adjPax').value,

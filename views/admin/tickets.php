@@ -33,11 +33,10 @@
 
         .group-header { background-color: #edf2f7; font-weight: 600; color: #2d3748; }
 
-        .ticket-no { font-weight: 600; color: #2b6cb0; font-family: monospace; font-size: 15px; }
         .status-badge { padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; display: inline-block; }
-        
         .status-pending { background: #feebc8; color: #c05621; }   
         .status-approving { background: #e1effe; color: #1e429f; } 
+        .status-approved { background: #c3ddfd; color: #1e3a8a; } /* 新增：已審核狀態顏色 */
         .status-confirmed { background: #def7ec; color: #03543f; } 
         .status-closed { background: #f3f4f6; color: #4b5563; }    
         
@@ -64,7 +63,7 @@
 </div>
 
 <div class="filter-bar">
-    <input type="text" id="searchInput" placeholder="搜尋單號或申請人..." onkeyup="filterTickets()">
+    <input type="text" id="searchInput" placeholder="搜尋行程名稱或申請人..." onkeyup="filterTickets()">
     
     <span class="filter-label">用車日期</span>
     <input type="date" id="dateFilter" onchange="filterTickets()" title="篩選用車日期">
@@ -80,6 +79,7 @@
         <option value="">所有狀態</option>
         <option value="pending">處理中</option>
         <option value="approving">待簽核</option>
+        <option value="approved">已審核</option>
         <option value="confirmed">已訂車</option>
         <option value="closed">結案</option>
     </select>
@@ -90,9 +90,9 @@
 <table class="ticket-table" id="desktopTable" style="display: none;">
     <thead>
         <tr>
-            <th>單號</th>
             <th>用車時間</th>
             <th>類別與申請人</th>
+            <th>行程名稱</th>
             <th>行程摘要 / 說明</th>
             <th>廠商名稱</th>
             <th>當前狀態</th>
@@ -110,6 +110,7 @@ let allTickets = [];
 const statusMap = {
     'pending': { text: '處理中', class: 'status-pending' },
     'approving': { text: '待簽核', class: 'status-approving' },
+    'approved': { text: '已審核', class: 'status-approved' },
     'confirmed': { text: '已訂車', class: 'status-confirmed' },
     'closed': { text: '結案', class: 'status-closed' }
 };
@@ -170,15 +171,15 @@ function renderTickets(tickets) {
         return;
     }
 
-    // 建立群組架構 (嚴格按照您的需求分區)
+    // 建立群組架構
     const groups = {
         'pending': { title: '[ 處理中 ] - 尋找廠商或報價中', items: [] },
         'approving': { title: '[ 待簽核 ] - 等待申請人確認', items: [] },
-        'confirmed': { title: '[ 已訂車 ] - 申請人與廠商已確認', items: [] },
+        'approved': { title: '[ 已審核 ] - 申請人已同意報價，待正式派工', items: [] },
+        'confirmed': { title: '[ 已訂車 ] - 已向廠商確認派車', items: [] },
         'closed': { title: '[ 結案單據 ] - 用車完成或歸檔', items: [] }
     };
 
-    // 將資料依狀態分類 (因為資料已經排好序，推進群組後依然是照時間排序的)
     tickets.forEach(t => {
         let currentStatus = t.status === 'draft' ? 'pending' : t.status;
         if (groups[currentStatus]) {
@@ -209,8 +210,12 @@ function renderTickets(tickets) {
             const summary = extractRouteSummary(t);
             const detailUrl = `/admin/public/index.php/admin/tickets/detail?no=${t.ticket_no}`;
             const usageDate = t.details?.start_date || '<span style="color:#a0aec0;">未設定</span>';
+            
+            // 行程名稱顯示邏輯
+            const projectName = t.details?.project_name || '<span style="color:#a0aec0; font-size:13px;">(一般工單)</span>';
+            const cleanProjectName = t.details?.project_name || '一般工單'; 
 
-            // 廠商名稱顯示邏輯：讀取資料庫真實資料，沒有則顯示尚未指派
+            // 廠商名稱顯示邏輯
             let vendorDisplay = '<span class="vendor-none">尚未指派</span>';
             if (t.vendor_name) {
                 vendorDisplay = `<span class="vendor-name">${t.vendor_name}</span>`;
@@ -219,10 +224,10 @@ function renderTickets(tickets) {
             // 桌機版資料列
             tableBody.innerHTML += `
                 <tr>
-                    <td class="ticket-no">${t.ticket_no}</td>
                     <td style="font-size:14px; font-weight:600; color:#2b6cb0;">${usageDate}</td>
                     <td><strong style="color:#2d3748;">${t.applicant_name}</strong><br><span style="font-size:12px; color:#718096;">${typeName}</span></td>
-                    <td>${summary}</td>
+                    <td><strong style="color:#1a2b3c; font-size:14px;">${projectName}</strong></td>
+                    <td style="color:#4a5568;">${summary}</td>
                     <td>${vendorDisplay}</td>
                     <td><span class="status-badge ${statusInfo.class}">${statusInfo.text}</span></td>
                     <td><a href="${detailUrl}" class="btn-view">查看詳情</a></td>
@@ -233,7 +238,7 @@ function renderTickets(tickets) {
             cardContainer.innerHTML += `
                 <div class="card">
                     <div class="card-header">
-                        <span class="ticket-no">${t.ticket_no}</span>
+                        <span style="font-weight:bold; color:#1a2b3c; font-size:15px;">${cleanProjectName}</span>
                         <span class="status-badge ${statusInfo.class}">${statusInfo.text}</span>
                     </div>
                     <div style="font-size: 14px; margin-bottom: 8px;">
@@ -266,9 +271,11 @@ function filterTickets() {
     const date = document.getElementById('dateFilter').value;
     const sortMethod = document.getElementById('sortFilter').value;
 
-    // 1. 執行過濾
     let filtered = allTickets.filter(t => {
-        const matchKeyword = t.ticket_no.toLowerCase().includes(keyword) || t.applicant_name.toLowerCase().includes(keyword);
+        const pName = t.details?.project_name ? t.details.project_name.toLowerCase() : '';
+        const matchKeyword = t.ticket_no.toLowerCase().includes(keyword) || 
+                             t.applicant_name.toLowerCase().includes(keyword) || 
+                             pName.includes(keyword);
         
         let actualStatus = t.status === 'draft' ? 'pending' : t.status;
         const matchStatus = status === '' || actualStatus === status;
@@ -279,13 +286,12 @@ function filterTickets() {
         return matchKeyword && matchStatus && matchDate;
     });
 
-    // 2. 執行排序 (先在全局把時間排好，再丟進區塊呈現)
     filtered.sort((a, b) => {
         if (sortMethod === 'date_asc' || sortMethod === 'date_desc') {
             let dateA = a.details?.start_date || (sortMethod === 'date_asc' ? '9999-12-31' : '0000-00-00');
             let dateB = b.details?.start_date || (sortMethod === 'date_asc' ? '9999-12-31' : '0000-00-00');
             
-            if (dateA === dateB) return b.id - a.id; // 日期相同則新單在前
+            if (dateA === dateB) return b.id - a.id; 
             if (sortMethod === 'date_asc') return dateA.localeCompare(dateB);
             return dateB.localeCompare(dateA);
             

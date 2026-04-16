@@ -167,10 +167,11 @@ class TicketController
         
         try {
             Ticket::updateBasic($input['ticket_no'], $input['applicant_name'], [
-                'start_date' => $input['start_date'] ?? '',
-                'end_date'   => $input['end_date'] ?? '',
-                'pax'        => $input['pax'] ?? '',
-                'remarks'    => $input['remarks'] ?? ''
+                'project_name' => $input['project_name'] ?? '', // 新增這行接收行程名稱
+                'start_date'   => $input['start_date'] ?? '',
+                'end_date'     => $input['end_date'] ?? '',
+                'pax'          => $input['pax'] ?? '',
+                'remarks'      => $input['remarks'] ?? ''
             ]);
             echo json_encode(['status' => 'success']);
         } catch (Exception $e) {
