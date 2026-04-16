@@ -8,20 +8,50 @@ require_once BASE_PATH . '/app/Models/Ticket.php';
 class TicketController
 {
     /**
-     * 第一階段：僅解析訊息，不寫入資料庫
+     * 解析純文字或圖片需求 (不建立工單)
      */
     public function parseOnly(): void
     {
         header('Content-Type: application/json; charset=utf-8');
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') return;
 
-        $input = json_decode(file_get_contents('php://input'), true);
-        $message = $input['message'] ?? '';
+        // 支援原始的 JSON 輸入 (若其他系統串接)
+        $message = $_POST['message'] ?? '';
+        $imagePath = null;
+
+        if (empty($_POST) && empty($_FILES)) {
+            $input = json_decode(file_get_contents('php://input'), true);
+            $message = $input['message'] ?? '';
+        }
+
+        // 處理圖片上傳
+        if (isset($_FILES['image']) && $_FILES['image']['error'] === UPLOAD_ERR_OK) {
+            $file = $_FILES['image'];
+            $uploadDir = BASE_PATH . '/public/uploads/temp/';
+            if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
+            $imagePath = $uploadDir . 'temp_itinerary_' . uniqid() . '.jpg';
+            move_uploaded_file($file['tmp_name'], $imagePath);
+        }
+
+        if (empty($message) && !$imagePath) {
+            http_response_code(400);
+            echo json_encode(['error' => '未提供解析的文字或圖片。']);
+            return;
+        }
 
         try {
-            $parsedData = AiParserService::parse($message);
-            echo json_encode(['status' => 'success', 'data' => $parsedData]);
+            require_once BASE_PATH . '/app/Services/AiParserService.php';
+            // 呼叫支援視覺的解析方法
+            $parsedDetails = AiParserService::parseTicketWithVision($message, $imagePath);
+            
+            // 解析完成後刪除暫存圖檔，節省空間
+            if ($imagePath && file_exists($imagePath)) {
+                unlink($imagePath); 
+            }
+            
+            echo json_encode(['status' => 'success', 'data' => ['details' => $parsedDetails]]);
         } catch (Exception $e) {
+            if ($imagePath && file_exists($imagePath)) unlink($imagePath);
             http_response_code(500);
             echo json_encode(['error' => $e->getMessage()]);
         }

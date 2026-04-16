@@ -156,4 +156,86 @@ class AiParserService
 
         return $parsedJson;
     }
+
+    /**
+     * 同時解析文字與圖片 (支援行程截圖)
+     */
+    public static function parseTicketWithVision(string $text, ?string $imagePath): array
+    {
+        $apiKey = $_ENV['LLM_API_KEY'] ?? '';
+        $modelVersion = $_ENV['LLM_MODEL_VERSION'] ?? 'gemini-1.5-pro';
+        
+        if (empty($apiKey)) {
+            throw new Exception("LLM API Key is missing.");
+        }
+
+        $prompt = "
+            你是一位專業的行政調度員。請解析使用者提供的「對話文字」或「行程截圖照片」，提取出標準的 JSON 格式資料。
+            若同時提供文字與圖片，請綜合兩者資訊（以圖片中的行程細節為主）。
+            絕對不可回傳 Markdown 標記，僅回傳合法的 JSON 字串。
+            
+            格式必須為：
+            {
+                \"start_date\": \"YYYY-MM-DD\",
+                \"end_date\": \"YYYY-MM-DD\",
+                \"pax\": \"人數或需求車型 (若無則留空)\",
+                \"remarks\": \"備註或特殊需求\",
+                \"itinerary\": [
+                    {\"time\": \"HH:MM\", \"location\": \"地點\", \"action\": \"動作或說明\"}
+                ]
+            }
+        ";
+
+        $parts = [
+            ["text" => $prompt . "\n\n使用者提供的文字說明：" . ($text ?: "無")]
+        ];
+
+        // 若有圖片，轉為 base64 附加到 Prompt 之中
+        if ($imagePath && file_exists($imagePath)) {
+            $mimeType = mime_content_type($imagePath);
+            $base64Data = base64_encode(file_get_contents($imagePath));
+            $parts[] = [
+                "inline_data" => [
+                    "mime_type" => $mimeType,
+                    "data" => $base64Data
+                ]
+            ];
+        }
+
+        $payload = [
+            "contents" => [
+                [
+                    "parts" => $parts
+                ]
+            ]
+        ];
+
+        $ch = curl_init("https://generativelanguage.googleapis.com/v1beta/models/{$modelVersion}:generateContent?key={$apiKey}");
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+        
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($httpCode !== 200 || $response === false) {
+            throw new Exception("AI 視覺解析失敗 (HTTP {$httpCode})");
+        }
+
+        $responseData = json_decode($response, true);
+        $generatedText = $responseData['candidates'][0]['content']['parts'][0]['text'] ?? '{}';
+        
+        // 確保濾除 Markdown 標籤 (防呆機制)
+        $generatedText = preg_replace('/```json\s*(.*?)\s*```/s', '$1', $generatedText);
+        $generatedText = preg_replace('/```\s*(.*?)\s*```/s', '$1', $generatedText);
+
+        $parsedJson = json_decode(trim($generatedText), true);
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            throw new Exception("AI 回傳格式非標準 JSON");
+        }
+
+        return $parsedJson;
+    }
 }
