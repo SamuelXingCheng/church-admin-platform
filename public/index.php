@@ -53,6 +53,67 @@ try {
         case '/admin/dispatch':
             require_once BASE_PATH . '/views/admin/dispatch.php';
             break;
+        
+        // [新增] 軌道 A: API - 獲取歷史工單列表
+        case '/api/tickets/list':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            $controller = new TicketController();
+            $controller->list();
+            break;
+        
+            // [新增] 軌道 A: 後台 - 歷史工單列表
+        case '/admin/tickets':
+            require_once BASE_PATH . '/views/admin/tickets.php';
+            break;
+
+        // [新增] 軌道 A: API - 獲取單一工單與更新狀態
+        case '/api/tickets/get':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->get();
+            break;
+
+        case '/api/tickets/update':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->update();
+            break;
+
+        // [新增] 軌道 A: 前端 - 單一工單管理詳情頁
+        case '/admin/tickets/detail':
+            require_once BASE_PATH . '/views/admin/ticket_detail.php';
+            break;
+
+        // API - 提交報價與生成 Token
+        case '/api/quotes/submit':
+            require_once BASE_PATH . '/app/Controllers/QuoteController.php';
+            (new QuoteController())->submit();
+            break;
+
+        // 前端 - 免登入簽核頁面
+        case '/approve':
+            require_once BASE_PATH . '/views/admin/approval.php';
+            break;
+        
+        case '/api/quotes/list_by_ticket':
+            require_once BASE_PATH . '/app/Controllers/QuoteController.php';
+            (new QuoteController())->listByTicket();
+            break;
+        
+        // [新增] 軌道 C/D 共通: API - 簽核讀取與送出
+        case '/api/approval/get':
+            require_once BASE_PATH . '/app/Controllers/ApprovalController.php';
+            (new ApprovalController())->get();
+            break;
+
+        case '/api/approval/sign':
+            require_once BASE_PATH . '/app/Controllers/ApprovalController.php';
+            (new ApprovalController())->sign();
+            break;
+
+        // [新增] 軌道 C/D 共通: API - 報價單 AI 視覺解析
+        case '/api/quotes/parse':
+            require_once BASE_PATH . '/app/Controllers/QuoteController.php';
+            (new QuoteController())->parseAi();
+            break;
 
         // 軌道 B: 前端修繕表單頁面
         case '/repair/apply':

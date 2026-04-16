@@ -51,4 +51,64 @@ class TicketController
             echo json_encode(['error' => $e->getMessage()]);
         }
     }
+
+    /**
+     * 獲取工單列表
+     */
+    public function list(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+            http_response_code(405);
+            return;
+        }
+
+        try {
+            $tickets = Ticket::getAll();
+            echo json_encode(['status' => 'success', 'data' => $tickets]);
+        } catch (Exception $e) {
+            http_response_code(500);
+            echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * 獲取單一工單
+     */
+    public function get(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $ticketNo = $_GET['no'] ?? '';
+        
+        try {
+            $ticket = Ticket::getByNo($ticketNo);
+            if (!$ticket) throw new Exception("找不到該工單");
+            echo json_encode(['status' => 'success', 'data' => $ticket]);
+        } catch (Exception $e) {
+            http_response_code(404);
+            echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * 更新工單狀態
+     */
+    public function update(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') return;
+
+        $input = json_decode(file_get_contents('php://input'), true);
+        $ticketNo = $input['ticket_no'] ?? '';
+        $status = $input['status'] ?? '';
+
+        try {
+            if (empty($ticketNo) || empty($status)) throw new Exception("缺少必要參數");
+            Ticket::updateStatus($ticketNo, $status);
+            echo json_encode(['status' => 'success']);
+        } catch (Exception $e) {
+            http_response_code(500);
+            echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
 }

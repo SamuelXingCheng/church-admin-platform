@@ -107,15 +107,17 @@
         <button class="btn-success" id="confirmBtn" onclick="confirmAndCreate()">確認無誤並建單</button>
     </div>
 
-    <div class="panel" id="finalPanel">
-        <h2>3. 派車單成立</h2>
-        <div style="margin-bottom: 12px; font-weight: bold; color: #0056b3; font-size: 16px;">
-            單號：<span id="finalTicketNo"></span>
+    <div class="panel" id="finalPanel" style="flex: 0.9;">
+            <h2>3. 派車單成立</h2>
+            <div style="margin-bottom: 15px; font-weight: bold; color: #0056b3; font-size: 16px;">
+                系統單號：<span id="finalTicketNo"></span>
+            </div>
+            <label>給廠商的詢價文案</label>
+            <div class="copy-box" id="vendorQuoteText"></div>
+            <button class="btn-success" onclick="copyQuoteText()">複製文案至通訊軟體</button>
+            
+            <button class="btn-secondary" onclick="location.href='/admin/public/index.php/admin/tickets'" style="margin-top: 10px; width: 100%;">返回歷史工單列表</button>
         </div>
-        <label>給廠商的詢價文案</label>
-        <div class="copy-box" id="vendorQuoteText"></div>
-        <button class="btn-success" onclick="copyQuoteText()">複製文案至 LINE</button>
-    </div>
 </div>
 
 <script>
@@ -232,7 +234,10 @@ async function confirmAndCreate() {
 
 function generateVendorQuote(d) {
     let route = d.itinerary.map(i => `[${i.time}] ${i.location}${i.action ? ' (' + i.action + ')' : ''}`).join('\n');
-    const template = 您好，詢價行程如下：\n\n【用車日期】${d.start_date}${d.start_date !== d.end_date ? ' 至 ' + d.end_date : ''}\n【行程路線】\n${route}\n【需求車款】${d.pax}\n【備註】${d.remarks || '無'}\n\n再請協助報價，謝謝！`;
+    
+    // 下面這行的「您好」前面補上了反引號 `
+    const template = `您好，詢價行程如下：\n\n【用車日期】${d.start_date}${d.start_date !== d.end_date ? ' 至 ' + d.end_date : ''}\n【行程路線】\n${route}\n【需求車款】${d.pax}\n【備註】${d.remarks || '無'}\n\n再請協助報價，謝謝！`;
+    
     document.getElementById('vendorQuoteText').innerText = template;
 }
 

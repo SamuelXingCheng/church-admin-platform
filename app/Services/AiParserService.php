@@ -81,4 +81,79 @@ class AiParserService
 
         return $parsedJson;
     }
+
+    /**
+     * 解析實體報價單 (圖檔或 PDF)
+     */
+    public static function parseQuoteDocument(string $filePath): array
+    {
+        $apiKey = $_ENV['LLM_API_KEY'] ?? '';
+        $modelVersion = $_ENV['LLM_MODEL_VERSION'] ?? 'gemini-1.5-pro';
+        
+        if (empty($apiKey)) {
+            throw new Exception("LLM API Key is missing.");
+        }
+
+        // 讀取檔案並轉換為 Base64
+        if (!file_exists($filePath)) {
+            throw new Exception("找不到上傳的檔案。");
+        }
+        $mimeType = mime_content_type($filePath);
+        $base64Data = base64_encode(file_get_contents($filePath));
+
+        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$modelVersion}:generateContent?key={$apiKey}";
+
+        // 視覺辨識專用 Prompt
+        $prompt = "
+            你是一位嚴謹的財務審核員。請分析這份估價單/報價單的文件影像，擷取關鍵資訊。
+            請嚴格以 JSON 格式回傳，不可包含任何 Markdown 標記 (如 ```json)。
+            
+            JSON 結構必須為：
+            {
+              \"vendor_name\": \"廠商或公司名稱 (若無則填寫 '未載明')\",
+              \"amount\": 總計金額 (請將金額轉換為純數字，例如 12000，絕對不要包含逗號、貨幣符號或中文字)
+            }
+        ";
+
+        // Gemini Vision 支援 inline_data 傳遞圖片與 PDF
+        $payload = [
+            "contents" => [
+                [
+                    "parts" => [
+                        ["text" => $prompt],
+                        [
+                            "inline_data" => [
+                                "mime_type" => $mimeType,
+                                "data" => $base64Data
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ];
+
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+        
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($httpCode !== 200 || $response === false) {
+            throw new Exception("LLM Vision API 請求失敗。 HTTP Code: {$httpCode}");
+        }
+
+        $responseData = json_decode($response, true);
+        $generatedText = $responseData['candidates'][0]['content']['parts'][0]['text'] ?? '{}';
+        
+        $parsedJson = json_decode(trim($generatedText), true);
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            throw new Exception("AI 回傳格式非標準 JSON。");
+        }
+
+        return $parsedJson;
+    }
 }

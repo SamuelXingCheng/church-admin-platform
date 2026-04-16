@@ -8,22 +8,12 @@ class Ticket
 {
     /**
      * 建立新工單 (包含主檔與 JSON 明細)
-     *
-     * @param string $type 業務類型 (bus/repair/procurement)
-     * @param string $subCategory 次分類 (district/bsh/internal_building)
-     * @param string $applicantName 申請人姓名
-     * @param array $detailsJson 解析後的細節資料
-     * @return string 回傳系統產生之單號
-     * @throws Exception
      */
     public static function create(string $type, string $subCategory, string $applicantName, array $detailsJson): string
     {
         $db = Database::getConnection();
         
-        // 產生單號 (例如：TKT-20260413-XXXX)
         $ticketNo = 'TKT-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4));
-        
-        // 預設簽核關卡 (此處為簡化範例，實際可由參數化設定檔讀取)
         $totalSteps = ($subCategory === 'internal_building') ? 1 : 3;
 
         try {
@@ -61,5 +51,67 @@ class Ticket
             $db->rollBack();
             throw new Exception("Failed to create ticket: " . $e->getMessage());
         }
+    }
+
+    /**
+     * 撈取所有工單 (包含明細)
+     */
+    public static function getAll(): array
+    {
+        $db = Database::getConnection();
+        
+        // 這裡暫不撈取 created_at，以免您的資料庫尚未建立此時間欄位導致報錯
+        $stmt = $db->prepare("
+            SELECT t.id, t.ticket_no, t.type, t.sub_category, t.status, t.applicant_name, td.data_json
+            FROM tickets t
+            LEFT JOIN ticket_details td ON t.id = td.ticket_id
+            ORDER BY t.id DESC
+        ");
+        $stmt->execute();
+        $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        // 將 JSON 字串轉回陣列，方便前端直接使用
+        foreach ($results as &$row) {
+            $row['details'] = !empty($row['data_json']) ? json_decode($row['data_json'], true) : [];
+            // 補上空字串以免前端讀取不到報錯
+            $row['created_at'] = ''; 
+            unset($row['data_json']); 
+        }
+        
+        return $results;
+    }
+
+    /**
+     * 撈取單一工單詳細資料
+     */
+    public static function getByNo(string $ticketNo): ?array
+    {
+        $db = Database::getConnection();
+        $stmt = $db->prepare("
+            SELECT t.id, t.ticket_no, t.type, t.sub_category, t.status, t.applicant_name, td.data_json
+            FROM tickets t
+            LEFT JOIN ticket_details td ON t.id = td.ticket_id
+            WHERE t.ticket_no = ?
+        ");
+        $stmt->execute([$ticketNo]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($row) {
+            $row['details'] = !empty($row['data_json']) ? json_decode($row['data_json'], true) : [];
+            $row['created_at'] = ''; // 預防無此欄位報錯
+            unset($row['data_json']);
+            return $row;
+        }
+        return null;
+    }
+
+    /**
+     * 更新工單狀態
+     */
+    public static function updateStatus(string $ticketNo, string $status): bool
+    {
+        $db = Database::getConnection();
+        $stmt = $db->prepare("UPDATE tickets SET status = ? WHERE ticket_no = ?");
+        return $stmt->execute([$status, $ticketNo]);
     }
 }
