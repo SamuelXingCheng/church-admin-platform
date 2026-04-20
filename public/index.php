@@ -128,6 +128,12 @@ try {
             require_once BASE_PATH . '/app/Controllers/TicketController.php';
             (new TicketController())->getProjects();
             break;
+        
+            // API - 刪除工單
+        case '/api/tickets/delete':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->delete();
+            break;
 
         // API - 提交報價與生成 Token
         case '/api/quotes/submit':
@@ -189,7 +195,7 @@ try {
             require_once BASE_PATH . '/app/Controllers/TicketController.php';
             (new TicketController())->exportFinance();
             break;
-            
+
         // 找不到路徑時的回傳
         default:
             http_response_code(404);

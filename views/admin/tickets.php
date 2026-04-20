@@ -55,6 +55,9 @@
         .btn-view { background-color: #2b6cb0; color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; padding: 6px 12px; border-radius: 4px; display: inline-block; transition: background 0.2s; border: none; }
         .btn-view:hover { background-color: #2c5282; }
 
+        .btn-danger { background-color: #e53e3e; color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; padding: 6px 12px; border-radius: 4px; display: inline-block; transition: background 0.2s; border: none; cursor: pointer; margin-left: 5px; }
+        .btn-danger:hover { background-color: #c53030; }
+
         .action-bar { display: none; position: fixed; bottom: 0; left: 0; right: 0; background: #1a2b3c; color: white; padding: 15px; text-align: center; box-shadow: 0 -2px 10px rgba(0,0,0,0.15); z-index: 1000; border-top: 1px solid #2d3748; }
         .btn-generate { background: #2b6cb0; color: white; border: 1px solid #4299e1; padding: 10px 20px; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 14px; margin-left: 20px; transition: background 0.2s;}
         .btn-generate:hover { background: #3182ce; }
@@ -253,7 +256,10 @@ function renderTickets(tickets) {
                     <td style="color:#4a5568;">${summary}</td>
                     <td>${vendorDisplay}</td>
                     <td><span class="status-badge ${statusInfo.class}">${statusInfo.text}</span></td>
-                    <td><a href="${detailUrl}" class="btn-view">查看詳情</a></td>
+                    <td>
+                        <a href="${detailUrl}" class="btn-view">查看詳情</a>
+                        <button onclick="deleteTicket('${t.ticket_no}')" class="btn-danger">刪除</button>
+                    </td>
                 </tr>
             `;
 
@@ -286,7 +292,8 @@ function renderTickets(tickets) {
                     <div style="font-size: 13px; color: #4a5568; margin-top: 10px; background: #f8fafc; padding: 10px; border-radius: 4px; border: 1px solid #edf2f7;">
                         ${summary}
                     </div>
-                    <div style="margin-top: 15px; text-align: right; border-top: 1px dashed #e2e8f0; padding-top: 10px;">
+                    <div style="margin-top: 15px; border-top: 1px dashed #e2e8f0; padding-top: 10px; display: flex; justify-content: space-between;">
+                        <button onclick="deleteTicket('${t.ticket_no}')" class="btn-danger" style="margin-left: 0;">刪除單據</button>
                         <a href="${detailUrl}" class="btn-view">查看詳情</a>
                     </div>
                 </div>
@@ -373,7 +380,8 @@ async function createNewGroup() {
     const ticketNos = Array.from(checked).map(cb => cb.value);
     if (ticketNos.length === 0) return;
     
-    const groupName = prompt('請輸入群組名稱 (例如：2026/04 區負責特會調度)：');
+    // 這裡輸入的名稱，將會變成詢價文案裡的專案名稱
+    const groupName = prompt('請輸入群組名稱 (例如：26/6/10專案名稱)：');
     if (!groupName) return;
     const vendorName = prompt('請輸入發送對象的「廠商名稱」：');
     if (!vendorName) return;
@@ -384,17 +392,24 @@ async function createNewGroup() {
             body: JSON.stringify({ group_name: groupName, vendor_name: vendorName, ticket_nos: ticketNos })
         });
         const result = await response.json();
+        
         if (response.ok && result.status === 'success') {
+            
+            // --- 組合專屬文案 ---
+            const copyText = `您好，詢價「${groupName}」行程如下：\n${result.url}`;
+            
             if (navigator.clipboard && window.isSecureContext) {
                 try {
-                    await navigator.clipboard.writeText(result.url);
-                    alert('已成功建立群組，並自動複製廠商連結！\n\n您可以前往「工單群組管理」查看詳細狀態。');
+                    await navigator.clipboard.writeText(copyText);
+                    alert('已成功建立群組，並自動複製詢價文案！\n\n您可以直接去 LINE 貼上傳給廠商了。');
                 } catch (err) {
-                    prompt('群組已建立！請手動複製連結：', result.url);
+                    prompt('群組已建立！請手動複製以下訊息傳給廠商：', copyText);
                 }
             } else {
-                prompt('群組已建立！(因非安全連線無法自動複製)\n請手動複製連結：', result.url);
+                prompt('群組已建立！(因非安全連線無法自動複製)\n請手動複製以下訊息傳給廠商：', copyText);
             }
+            
+            // 清空勾選狀態
             document.querySelectorAll('.ticket-cb').forEach(cb => cb.checked = false);
             updateSelectedCount();
         } else { alert('建立失敗：' + result.error); }
@@ -430,6 +445,30 @@ async function addToExistingGroup() {
             updateSelectedCount();
         } else { alert('加入失敗'); }
     } catch(e) { alert('連線失敗，請檢查網路。'); }
+}
+
+async function deleteTicket(ticketNo) {
+    if (!confirm(`【系統警告】確定要永久刪除工單 ${ticketNo} 嗎？\n\n刪除後將無法復原，且該工單關聯的「廠商報價紀錄」與「簽核紀錄」皆會被一併清除！`)) {
+        return;
+    }
+
+    try {
+        const response = await fetch('/admin/public/index.php/api/tickets/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ticket_no: ticketNo })
+        });
+        const result = await response.json();
+        
+        if (response.ok && result.status === 'success') {
+            alert('工單已成功刪除。');
+            fetchTickets(); // 重新載入列表資料，畫面會自動更新
+        } else {
+            alert('刪除失敗：' + (result.error || '未知錯誤'));
+        }
+    } catch(e) {
+        alert('連線異常，請檢查網路。');
+    }
 }
 </script>
 

@@ -239,4 +239,35 @@ class Ticket
         $stmtUp = $db->prepare("UPDATE ticket_details SET driver_name = ?, driver_phone = ?, license_plate = ? WHERE ticket_id = ?");
         return $stmtUp->execute([$driverName, $driverPhone, $licensePlate, $ticketId]);
     }
+    /**
+     * 刪除整筆工單及其關聯資料
+     */
+    public static function delete(string $ticketNo): bool
+    {
+        $db = Database::getConnection();
+        $stmtFind = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
+        $stmtFind->execute([$ticketNo]);
+        $ticketId = $stmtFind->fetchColumn();
+        
+        if (!$ticketId) return false;
+
+        try {
+            $db->beginTransaction();
+            
+            // 依序刪除關聯資料表 (避免外鍵約束報錯)
+            $db->prepare("DELETE FROM dispatch_group_tickets WHERE ticket_no = ?")->execute([$ticketNo]);
+            $db->prepare("DELETE FROM quotes WHERE ticket_id = ?")->execute([$ticketId]);
+            $db->prepare("DELETE FROM approvals WHERE ticket_id = ?")->execute([$ticketId]);
+            $db->prepare("DELETE FROM ticket_details WHERE ticket_id = ?")->execute([$ticketId]);
+            
+            // 最後刪除主表
+            $db->prepare("DELETE FROM tickets WHERE id = ?")->execute([$ticketId]);
+            
+            $db->commit();
+            return true;
+        } catch (Exception $e) {
+            $db->rollBack();
+            throw new Exception("刪除失敗：" . $e->getMessage());
+        }
+    }
 }

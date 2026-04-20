@@ -330,4 +330,37 @@ class TicketController
         fclose($output);
         exit;
     }
+
+    /**
+     * API: 刪除工單
+     */
+    public function delete(): void
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') return;
+        
+        $input = json_decode(file_get_contents('php://input'), true);
+        $ticketNo = $input['ticket_no'] ?? '';
+        
+        if (!$ticketNo) {
+            http_response_code(400);
+            echo json_encode(['error' => '缺少單號參數']);
+            return;
+        }
+
+        try {
+            require_once BASE_PATH . '/app/Models/Ticket.php';
+            $success = Ticket::delete($ticketNo);
+            
+            if ($success) {
+                echo json_encode(['status' => 'success']);
+            } else {
+                http_response_code(404);
+                echo json_encode(['error' => '找不到該筆工單']);
+            }
+        } catch (Exception $e) {
+            http_response_code(500);
+            echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
 }
