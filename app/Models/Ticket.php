@@ -81,11 +81,13 @@ class Ticket
     public static function getByNo(string $ticketNo): ?array
     {
         $db = Database::getConnection();
+        // 修正：撈取最新的 Token 與其狀態，不管是否已簽核都先抓出來
         $stmt = $db->prepare("
             SELECT t.id, t.ticket_no, t.type, t.sub_category, t.status, t.applicant_name, t.created_at, 
                    td.project_name, td.start_date, td.end_date, td.pax, td.remarks, td.itinerary_json,
                    (SELECT vendor_name_manual FROM quotes WHERE ticket_id = t.id ORDER BY is_selected DESC, id DESC LIMIT 1) as vendor_name,
-                   (SELECT token FROM approvals WHERE ticket_id = t.id AND status = 'approved' ORDER BY id DESC LIMIT 1) as approval_token
+                   (SELECT token FROM approvals WHERE ticket_id = t.id ORDER BY id DESC LIMIT 1) as approval_token,
+                   (SELECT status FROM approvals WHERE ticket_id = t.id ORDER BY id DESC LIMIT 1) as approval_status
             FROM tickets t
             LEFT JOIN ticket_details td ON t.id = td.ticket_id
             WHERE t.ticket_no = ?

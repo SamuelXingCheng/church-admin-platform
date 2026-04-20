@@ -10,7 +10,7 @@
         .container { max-width: 1200px; margin: 0 auto; }
         .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 15px; margin-bottom: 25px; }
         .header h1 { margin: 0; font-size: 22px; color: var(--primary-color); }
-        .btn-back { border: 1px solid var(--border-color); color: var(--secondary-color); text-decoration: none; padding: 8px 16px; border-radius: 4px; font-size: 14px; background: white; }
+        .btn-back { border: 1px solid var(--border-color); color: var(--secondary-color); text-decoration: none; padding: 8px 16px; border-radius: 4px; font-size: 14px; background: white; cursor: pointer; }
         .layout { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
         .panel { background: #fff; border: 1px solid var(--border-color); padding: 25px; border-radius: 4px; flex: 2; min-width: 320px; box-sizing: border-box; }
         .sidebar { flex: 1.2; min-width: 320px; }
@@ -47,11 +47,11 @@
 <div class="container">
     <div class="header">
         <h1>工單詳細資訊</h1>
-        <a href="/admin/public/index.php/admin/tickets" class="btn-back">返回列表</a>
+        <a href="/admin/public/index.php/admin/tickets" class="btn-back" id="btnBack">返回列表</a>
     </div>
 
     <div class="layout" id="mainContent">
-        <div class="panel">
+        <div class="panel" id="editorPanel">
             <h2>派車與發包需求細節</h2>
             <div class="info-list" style="margin-bottom: 15px;">
                 <div class="info-row">
@@ -165,7 +165,7 @@
                 </div>
 
                 <div class="approval-link-box" id="approvalLinkBox">
-                    <label style="color:#2b6cb0;">專屬單次簽核網址已生成：</label>
+                    <label style="color:#2b6cb0;">等待簽核中... 專屬網址：</label>
                     <a href="#" id="approvalUrl" target="_blank"></a>
                     <div style="font-size: 12px; color: #4a5568; margin-top: 8px;">請複製此網址傳送給申請人。申請人開啟後即可查看行程、報價單並進行簽核。</div>
                 </div>
@@ -178,6 +178,9 @@
 const urlParams = new URLSearchParams(window.location.search);
 const ticketNo = urlParams.get('no');
 
+// 全域變數：追蹤表單是否被修改
+let isFormDirty = false;
+
 function toggleCustomProject(val, targetId) { document.getElementById(targetId).style.display = val === 'custom' ? 'block' : 'none'; }
 function getFinalProjectName(selectId, customId) {
     const val = document.getElementById(selectId).value;
@@ -187,6 +190,30 @@ function getFinalProjectName(selectId, customId) {
 document.addEventListener('DOMContentLoaded', async () => {
     await fetchProjects();
     fetchDetail();
+
+    // === 防呆機制一：監聽左側面板的所有輸入變更 ===
+    document.getElementById('editorPanel').addEventListener('input', function(e) {
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) {
+            isFormDirty = true;
+        }
+    });
+
+    // === 防呆機制二：攔截返回列表按鈕 ===
+    document.getElementById('btnBack').addEventListener('click', function(e) {
+        if (isFormDirty) {
+            if (!confirm('【警告】您有尚未儲存的資訊或行程修改！\n\n點擊「確定」放棄修改並離開，\n點擊「取消」留在本頁並按下儲存。')) {
+                e.preventDefault(); // 阻止網頁跳轉
+            }
+        }
+    });
+
+    // === 防呆機制三：攔截瀏覽器重新整理、關閉分頁或上一頁 ===
+    window.addEventListener('beforeunload', function (e) {
+        if (isFormDirty) {
+            e.preventDefault();
+            e.returnValue = ''; // 觸發瀏覽器內建的離開確認框
+        }
+    });
 });
 
 async function fetchProjects() {
@@ -235,7 +262,6 @@ async function fetchDetail() {
             document.getElementById('tPax').value = details.pax || '';
             document.getElementById('tRemarks').value = details.remarks || '';
             
-            // 自動判定下拉選單
             if (details.start_date && details.end_date && details.start_date !== details.end_date) {
                 document.getElementById('tTripType').value = 'multi';
             } else {
@@ -247,11 +273,26 @@ async function fetchDetail() {
             
             renderItineraryEdit(details.itinerary, details.start_date);
             
+            // 處理簽核狀態與網址常駐顯示
             if (result.data.approval_token) {
-                document.getElementById('signatureSection').style.display = 'block';
-                document.getElementById('signatureImg').src = `/admin/public/uploads/signatures/signature_${result.data.approval_token}.png`;
+                if (result.data.approval_status === 'approved') {
+                    // 已簽核：顯示簽名圖片
+                    document.getElementById('signatureSection').style.display = 'block';
+                    document.getElementById('signatureImg').src = `/admin/public/uploads/signatures/signature_${result.data.approval_token}.png`;
+                } else {
+                    // 尚未簽核 (Pending)：把專屬網址牢牢釘在畫面上！
+                    const linkBox = document.getElementById('approvalLinkBox');
+                    const link = `${window.location.protocol}//${window.location.host}/admin/public/index.php/approve?token=${result.data.approval_token}`;
+                    linkBox.style.display = 'block';
+                    linkBox.querySelector('a').href = link;
+                    linkBox.querySelector('a').innerText = link;
+                }
             }
+            
             fetchQuotes();
+
+            // 資料剛載入完畢，確保 Dirty 狀態為 false
+            setTimeout(() => { isFormDirty = false; }, 100);
         }
     } catch (e) { alert('載入失敗'); }
 }
@@ -271,8 +312,10 @@ async function saveBasicInfo() {
                 remarks: document.getElementById('tRemarks').value
             })
         });
-        if (response.ok) alert('基本資訊已更新');
-        else alert('更新失敗');
+        if (response.ok) {
+            isFormDirty = false; // 儲存成功，解除防呆警報
+            alert('基本資訊已更新');
+        } else alert('更新失敗');
     } catch(e) { alert('連線異常'); }
 }
 
@@ -290,7 +333,7 @@ function addItineraryStep(date = '', time = '', loc = '', act = '') {
     const div = document.createElement('div');
     div.className = 'itinerary-item';
     div.innerHTML = `
-        <button class="btn-remove" onclick="this.parentElement.remove()" title="移除站點">移除</button>
+        <button class="btn-remove" onclick="this.parentElement.remove(); isFormDirty = true;" title="移除站點">移除</button>
         <div class="row-group" style="width:85%;">
             <div style="flex:1;"><label style="font-size:12px;">日期</label><input type="date" class="date-field" value="${date}"></div>
             <div style="flex:1;"><label style="font-size:12px;">時間</label><input type="time" class="time-field" value="${time}"></div>
@@ -317,8 +360,10 @@ async function saveItinerary() {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ ticket_no: ticketNo, itinerary: newItinerary })
         });
-        if (response.ok) alert('行程修改已成功儲存至資料庫。');
-        else alert('儲存失敗');
+        if (response.ok) {
+            isFormDirty = false; // 儲存成功，解除防呆警報
+            alert('行程修改已成功儲存至資料庫。');
+        } else alert('儲存失敗');
     } catch(e) { alert('連線異常'); }
 }
 
@@ -344,6 +389,8 @@ function generateUpdateText() {
     
     document.getElementById('updateTextContent').value = text;
     document.getElementById('updateTextBox').style.display = 'block';
+    
+    isFormDirty = false; // 生成文案視同已處理，解除防呆
 }
 
 function copyUpdateText() {
