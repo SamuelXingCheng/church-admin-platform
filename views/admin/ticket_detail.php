@@ -23,11 +23,11 @@
         .form-control:focus { outline: none; border-color: #2b6cb0; box-shadow: 0 0 0 1px #2b6cb0; }
         
         .itinerary-container { background: #f8fafc; border: 1px solid var(--border-color); padding: 20px; border-radius: 4px; margin-top: 20px; }
-        .route-item { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
-        .route-item input { padding: 8px; border: 1px solid #cbd5e0; border-radius: 4px; font-size: 14px; }
-        .time-field { width: 110px; }
-        .loc-field { flex: 1; }
-        .btn-remove { background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; cursor: pointer; font-weight: 600; font-size: 12px; padding: 6px 10px; border-radius: 4px; }
+        .itinerary-item { background: #fff; padding: 12px; border-radius: 6px; border-left: 4px solid #2b6cb0; margin-bottom: 10px; position: relative; border: 1px solid #e2e8f0; border-left-width: 4px; }
+        .itinerary-item .row-group { display: flex; gap: 10px; margin-bottom: 8px; }
+        .itinerary-item .row-group:last-child { margin-bottom: 0; }
+        .itinerary-item input { padding: 8px; border: 1px solid #cbd5e0; border-radius: 4px; font-size: 14px; width: 100%; box-sizing: border-box; }
+        .btn-remove { position: absolute; top: 10px; right: 10px; background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; cursor: pointer; font-weight: 600; font-size: 12px; padding: 4px 8px; border-radius: 4px; }
         
         .form-group { margin-bottom: 15px; }
         label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--secondary-color); }
@@ -63,6 +63,7 @@
                     <div class="info-label">行程名稱</div>
                     <div class="info-value">
                         <select id="tProjectNameSelect" class="form-control" onchange="toggleCustomProject(this.value, 'tProjectNameCustom')">
+                            <option value="">一般工單 (不歸屬專案)</option>
                         </select>
                         <input type="text" id="tProjectNameCustom" class="form-control" placeholder="請輸入新專案名稱" style="display:none; margin-top:8px;">
                     </div>
@@ -92,9 +93,16 @@
             <button class="btn-outline" style="margin-top:0; border-color:#4a5568; color:#4a5568;" onclick="saveBasicInfo()">儲存基本資訊修改</button>
 
             <div class="itinerary-container">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
-                    <div style="font-size:15px; font-weight:bold; color:#4a5568;">行程明細紀錄</div>
-                    <button class="btn-outline" style="margin:0; width:auto; padding:4px 12px;" onclick="addItineraryStep()">+ 新增站點</button>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; flex-wrap:wrap; gap:10px;">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <div style="font-size:15px; font-weight:bold; color:#4a5568;">行程明細紀錄</div>
+                        <select id="tTripType" class="form-control" style="width: auto; padding: 4px 8px;">
+                            <option value="single">單日用車</option>
+                            <option value="multi">多日連用 (司機隨同)</option>
+                            <option value="twoway">分開接送 (去回單趟)</option>
+                        </select>
+                    </div>
+                    <button class="btn-outline" style="margin:0; width:auto; padding:4px 12px;" onclick="addItineraryStep('', '', '', '')">+ 新增站點</button>
                 </div>
                 <div id="editItineraryList"></div>
                 
@@ -105,7 +113,7 @@
 
                 <div id="updateTextBox" style="display:none; margin-top:15px;">
                     <label style="color:#ed8936;">行程變更通知文案</label>
-                    <textarea id="updateTextContent" rows="5" style="width:100%; padding:10px; border:1px solid #ced4da; border-radius:4px; font-size:14px; box-sizing:border-box;"></textarea>
+                    <textarea id="updateTextContent" rows="7" style="width:100%; padding:10px; border:1px solid #ced4da; border-radius:4px; font-size:14px; box-sizing:border-box;"></textarea>
                     <button class="btn-action" style="margin-top:10px; background:#ed8936;" onclick="copyUpdateText()">複製文案</button>
                 </div>
             </div>
@@ -170,19 +178,13 @@
 const urlParams = new URLSearchParams(window.location.search);
 const ticketNo = urlParams.get('no');
 
-// 切換自訂專案名稱的輸入框
-function toggleCustomProject(val, targetId) {
-    document.getElementById(targetId).style.display = val === 'custom' ? 'block' : 'none';
-}
-
-// 取得最終確定的專案名稱
+function toggleCustomProject(val, targetId) { document.getElementById(targetId).style.display = val === 'custom' ? 'block' : 'none'; }
 function getFinalProjectName(selectId, customId) {
     const val = document.getElementById(selectId).value;
     return val === 'custom' ? document.getElementById(customId).value.trim() : val;
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-    // 必須先載入選單，再載入詳細資料，否則選單會對應不到目前的值
     await fetchProjects();
     fetchDetail();
 });
@@ -194,10 +196,8 @@ async function fetchProjects() {
         if (res.ok && result.status === 'success') {
             const select = document.getElementById('tProjectNameSelect');
             select.innerHTML = '<option value="">一般工單 (不歸屬專案)</option>';
-            result.data.forEach(p => {
-                select.innerHTML += `<option value="${p}">${p}</option>`;
-            });
-            select.innerHTML += '<option value="custom">新增其他專案...</option>';
+            result.data.forEach(p => { select.innerHTML += `<option value="${p}">${p}</option>`; });
+            select.innerHTML += '<option value="custom">➕ 新增其他專案...</option>';
         }
     } catch (e) { console.error("無法載入專案列表", e); }
 }
@@ -212,7 +212,6 @@ async function fetchDetail() {
             
             document.getElementById('tNo').value = result.data.ticket_no;
             
-            // 處理專案名稱自動選取邏輯
             const pName = details.project_name || '';
             const selectEl = document.getElementById('tProjectNameSelect');
             const customEl = document.getElementById('tProjectNameCustom');
@@ -221,7 +220,6 @@ async function fetchDetail() {
             for (let i = 0; i < selectEl.options.length; i++) {
                 if (selectEl.options[i].value === pName) { optionExists = true; break; }
             }
-            
             if (optionExists || pName === '') {
                 selectEl.value = pName;
                 customEl.style.display = 'none';
@@ -237,16 +235,22 @@ async function fetchDetail() {
             document.getElementById('tPax').value = details.pax || '';
             document.getElementById('tRemarks').value = details.remarks || '';
             
+            // 自動判定下拉選單
+            if (details.start_date && details.end_date && details.start_date !== details.end_date) {
+                document.getElementById('tTripType').value = 'multi';
+            } else {
+                document.getElementById('tTripType').value = 'single';
+            }
+
             let statusVal = result.data.status === 'draft' ? 'pending' : result.data.status;
             document.getElementById('tStatus').value = statusVal;
             
-            renderItineraryEdit(details.itinerary);
+            renderItineraryEdit(details.itinerary, details.start_date);
             
             if (result.data.approval_token) {
                 document.getElementById('signatureSection').style.display = 'block';
                 document.getElementById('signatureImg').src = `/admin/public/uploads/signatures/signature_${result.data.approval_token}.png`;
             }
-            
             fetchQuotes();
         }
     } catch (e) { alert('載入失敗'); }
@@ -255,12 +259,11 @@ async function fetchDetail() {
 async function saveBasicInfo() {
     try {
         const finalProjectName = getFinalProjectName('tProjectNameSelect', 'tProjectNameCustom');
-        
         const response = await fetch('/admin/public/index.php/api/tickets/update_basic', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 ticket_no: ticketNo,
-                project_name: finalProjectName, // 傳送專案名稱
+                project_name: finalProjectName, 
                 applicant_name: document.getElementById('tApplicant').value,
                 start_date: document.getElementById('tStartDate').value,
                 end_date: document.getElementById('tEndDate').value,
@@ -274,31 +277,39 @@ async function saveBasicInfo() {
 }
 
 /* ================= 行程編輯與文案生成區塊 ================= */
-function renderItineraryEdit(itinerary) {
+function renderItineraryEdit(itinerary, startDateFallback) {
     const container = document.getElementById('editItineraryList');
     container.innerHTML = '';
     if (!itinerary || itinerary.length === 0) {
-        addItineraryStep('', ''); return;
+        addItineraryStep(startDateFallback, '', '', ''); return;
     }
-    itinerary.forEach(i => addItineraryStep(i.time, i.location));
+    itinerary.forEach(i => addItineraryStep(i.date || startDateFallback, i.time, i.location, i.action));
 }
 
-function addItineraryStep(time = '', loc = '') {
+function addItineraryStep(date = '', time = '', loc = '', act = '') {
     const div = document.createElement('div');
-    div.className = 'route-item';
+    div.className = 'itinerary-item';
     div.innerHTML = `
-        <input type="time" class="time-field" value="${time}">
-        <input type="text" class="loc-field" value="${loc}" placeholder="輸入地點">
         <button class="btn-remove" onclick="this.parentElement.remove()" title="移除站點">移除</button>
+        <div class="row-group" style="width:85%;">
+            <div style="flex:1;"><label style="font-size:12px;">日期</label><input type="date" class="date-field" value="${date}"></div>
+            <div style="flex:1;"><label style="font-size:12px;">時間</label><input type="time" class="time-field" value="${time}"></div>
+        </div>
+        <div class="row-group">
+            <div style="flex:2;"><label style="font-size:12px;">地點</label><input type="text" class="loc-field" value="${loc}" placeholder="地點"></div>
+            <div style="flex:1.5;"><label style="font-size:12px;">動作/備註</label><input type="text" class="act-field" value="${act}" placeholder="說明"></div>
+        </div>
     `;
     document.getElementById('editItineraryList').appendChild(div);
 }
 
 async function saveItinerary() {
-    const items = document.querySelectorAll('#editItineraryList .route-item');
+    const items = document.querySelectorAll('#editItineraryList .itinerary-item');
     const newItinerary = Array.from(items).map(row => ({
+        date: row.querySelector('.date-field').value,
         time: row.querySelector('.time-field').value,
-        location: row.querySelector('.loc-field').value
+        location: row.querySelector('.loc-field').value,
+        action: row.querySelector('.act-field').value
     }));
 
     try {
@@ -312,26 +323,31 @@ async function saveItinerary() {
 }
 
 function generateUpdateText() {
-    const items = document.querySelectorAll('#editItineraryList .route-item');
+    const typeSelect = document.getElementById('tTripType');
+    const tripTypeTxt = typeSelect.options[typeSelect.selectedIndex].text;
+    
+    const items = document.querySelectorAll('#editItineraryList .itinerary-item');
     let route = Array.from(items).map(row => {
+        const d = row.querySelector('.date-field').value;
+        const dStr = d ? d.substring(5) + ' ' : '';
         const t = row.querySelector('.time-field').value;
         const l = row.querySelector('.loc-field').value;
-        return `[${t}] ${l}`;
+        const a = row.querySelector('.act-field').value;
+        return `[${dStr}${t}] ${l}${a ? ' (' + a + ')' : ''}`;
     }).join('\n');
     
     let sd = document.getElementById('tStartDate').value;
     let ed = document.getElementById('tEndDate').value;
     let dateStr = sd + (ed && sd !== ed ? ' 至 ' + ed : '');
     
-    const text = `您好，行程已更新，請以此最新行程為準：\n\n【用車日期】${dateStr}\n【更新路線】\n${route}\n\n再麻煩您確認，謝謝！`;
+    const text = `您好，行程已更新，請以此最新行程為準：\n\n【用車方式】${tripTypeTxt}\n【用車日期】${dateStr}\n【更新路線】\n${route}\n\n再麻煩您確認，謝謝！`;
     
     document.getElementById('updateTextContent').value = text;
     document.getElementById('updateTextBox').style.display = 'block';
 }
 
 function copyUpdateText() {
-    const text = document.getElementById('updateTextContent').value;
-    navigator.clipboard.writeText(text).then(() => alert('已複製變更文案。'));
+    navigator.clipboard.writeText(document.getElementById('updateTextContent').value).then(() => alert('已複製變更文案。'));
 }
 
 /* ================= 報價單與狀態管理區塊 ================= */

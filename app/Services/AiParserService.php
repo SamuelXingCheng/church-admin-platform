@@ -7,7 +7,7 @@ class AiParserService
     public static function parse(string $message): array
     {
         $apiKey = $_ENV['LLM_API_KEY'] ?? '';
-        $modelVersion = $_ENV['LLM_MODEL_VERSION'] ?? 'gemini-1.5-pro';
+        $modelVersion = $_ENV['LLM_MODEL_VERSION'] ?? 'gemini-3-flash-preview';
         
         if (empty($apiKey)) {
             throw new Exception("LLM API Key is missing in .env configuration.");
@@ -88,7 +88,7 @@ class AiParserService
     public static function parseQuoteDocument(string $filePath): array
     {
         $apiKey = $_ENV['LLM_API_KEY'] ?? '';
-        $modelVersion = $_ENV['LLM_MODEL_VERSION'] ?? 'gemini-1.5-pro';
+        $modelVersion = $_ENV['LLM_MODEL_VERSION'] ?? 'gemini-3-flash-preview';
         
         if (empty($apiKey)) {
             throw new Exception("LLM API Key is missing.");
@@ -163,7 +163,8 @@ class AiParserService
     public static function parseTicketWithVision(string $text, ?string $imagePath): array
     {
         $apiKey = $_ENV['LLM_API_KEY'] ?? '';
-        $modelVersion = $_ENV['LLM_MODEL_VERSION'] ?? 'gemini-1.5-pro';
+        // 抓取目前設定的模型版本
+        $modelVersion = $_ENV['LLM_MODEL_VERSION'] ?? 'gemini-3-flash-preview';
         
         if (empty($apiKey)) {
             throw new Exception("LLM API Key is missing.");
@@ -181,7 +182,7 @@ class AiParserService
                 \"pax\": \"人數或需求車型 (若無則留空)\",
                 \"remarks\": \"備註或特殊需求\",
                 \"itinerary\": [
-                    {\"time\": \"HH:MM\", \"location\": \"地點\", \"action\": \"動作或說明\"}
+                    {\"date\": \"YYYY-MM-DD\", \"time\": \"HH:MM\", \"location\": \"地點\", \"action\": \"動作或說明\"}
                 ]
             }
         ";
@@ -221,19 +222,22 @@ class AiParserService
         curl_close($ch);
 
         if ($httpCode !== 200 || $response === false) {
-            throw new Exception("AI 視覺解析失敗 (HTTP {$httpCode})");
+            // 【修改點 1】HTTP 錯誤時印出使用的模型與狀態碼
+            throw new Exception("AI 視覺解析失敗 (使用模型：{$modelVersion}，HTTP 狀態碼：{$httpCode})。回應內容：" . substr((string)$response, 0, 150));
         }
 
         $responseData = json_decode($response, true);
         $generatedText = $responseData['candidates'][0]['content']['parts'][0]['text'] ?? '{}';
         
-        // 確保濾除 Markdown 標籤 (防呆機制)
-        $generatedText = preg_replace('/```json\s*(.*?)\s*```/s', '$1', $generatedText);
-        $generatedText = preg_replace('/```\s*(.*?)\s*```/s', '$1', $generatedText);
+        // 強壯版：安全濾除可能殘留的 Markdown 標記，不影響原本就乾淨的 JSON
+        $generatedText = str_replace(['```json', '```'], '', $generatedText);
+        $generatedText = trim($generatedText);
 
-        $parsedJson = json_decode(trim($generatedText), true);
+        $parsedJson = json_decode($generatedText, true);
+        
         if (json_last_error() !== JSON_ERROR_NONE) {
-            throw new Exception("AI 回傳格式非標準 JSON");
+            // 【修改點 2】JSON 格式錯誤時印出使用的模型
+            throw new Exception("AI 回傳格式非標準 JSON (使用模型：{$modelVersion})。錯誤原因：" . json_last_error_msg() . "。原文片段：" . substr($generatedText, 0, 100));
         }
 
         return $parsedJson;
