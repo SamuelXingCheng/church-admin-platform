@@ -256,4 +256,78 @@ class TicketController
         Ticket::updateDriverInfo($input['ticket_no'], $input['driver_name']??'', $input['driver_phone']??'', $input['license_plate']??'');
         echo json_encode(['status'=>'success']);
     }
+
+    /**
+     * 匯出已結案之財務請款報表 (CSV格式)
+     */
+    public function exportFinance(): void
+    {
+        $month = $_GET['month'] ?? ''; // 接收 YYYY-MM 格式的月份過濾
+        
+        require_once BASE_PATH . '/config/database.php';
+        $db = Database::getConnection();
+        
+        // 篩選：抓取 status 為 'closed'(結案) 或 'confirmed'(已訂車) 的工單
+        $sql = "
+            SELECT t.ticket_no, t.applicant_name, td.project_name, td.start_date, td.end_date, 
+                   td.bus_count, td.pax, td.bus_captain,
+                   q.vendor_name_manual as vendor_name, q.amount
+            FROM tickets t
+            LEFT JOIN ticket_details td ON t.id = td.ticket_id
+            LEFT JOIN quotes q ON t.id = q.ticket_id AND q.is_selected = 1
+            WHERE t.status IN ('closed', 'confirmed')
+        ";
+        
+        $params = [];
+        if ($month) {
+            $sql .= " AND td.start_date LIKE ?";
+            $params[] = $month . '%';
+        }
+        $sql .= " ORDER BY td.start_date ASC";
+        
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        
+        $filename = "財務請款報表_" . ($month ?: '全部') . "_" . date('YmdHi') . ".csv";
+        
+        // 設定 HTTP Header，告訴瀏覽器這是一個要下載的 CSV 檔案
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        
+        $output = fopen('php://output', 'w');
+        // 寫入 UTF-8 BOM 標記 (確保微軟 Excel 開啟時中文不會亂碼)
+        fprintf($output, chr(0xEF).chr(0xBB).chr(0xBF)); 
+        
+        // 寫入表頭 (新增「單車報價(元)」)
+        fputcsv($output, ['系統單號', '用車起始日', '用車結束日', '申請人', '行程/專案名稱', '車型與數量', '車長', '請款對象(廠商)', '單車報價(元)', '請款總額(元)']);
+        
+        // 寫入資料
+        foreach ($rows as $r) {
+            // 確保數量至少為 1
+            $busCount = (int)($r['bus_count'] ?: 1);
+            $paxInfo = ($r['pax'] ?: '未填寫') . " (共 " . $busCount . " 台)";
+            
+            // 取得單台報價
+            $unitPrice = (float)($r['amount'] ?: 0);
+            
+            // 計算總請款金額 (單車報價 x 車輛數量)
+            $totalAmount = $unitPrice * $busCount;
+
+            fputcsv($output, [
+                $r['ticket_no'],
+                $r['start_date'],
+                $r['end_date'],
+                $r['applicant_name'],
+                $r['project_name'] ?: '一般工單',
+                $paxInfo,
+                $r['bus_captain'] ?: '未指派',
+                $r['vendor_name'] ?: '無得標廠商',
+                $unitPrice,      // 單台報價
+                $totalAmount     // 總金額
+            ]);
+        }
+        fclose($output);
+        exit;
+    }
 }

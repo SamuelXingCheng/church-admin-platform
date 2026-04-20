@@ -183,7 +183,13 @@ try {
         case '/':
             echo "Church Admin Platform API is running.";
             break;
-
+        
+        // 匯出財務請款報表
+        case '/api/tickets/export_finance':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->exportFinance();
+            break;
+            
         // 找不到路徑時的回傳
         default:
             http_response_code(404);

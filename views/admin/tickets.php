@@ -6,7 +6,7 @@
     <title>遊覽車工單管理 - 教會行政管理系統</title>
     <style>
         body { font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; background-color: #f4f6f8; margin: 0; padding: 15px; color: #333; }
-        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid #2c3e50; padding-bottom: 10px; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid #2c3e50; padding-bottom: 10px; flex-wrap: wrap; gap: 15px; }
         h1 { font-size: 20px; color: #2c3e50; margin: 0; }
         
         .filter-bar { background: #fff; padding: 15px; border-radius: 4px; margin-bottom: 15px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; }
@@ -49,7 +49,7 @@
         .card { background: #fff; padding: 15px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border-left: 4px solid #2c3e50; border: 1px solid #e2e8f0; border-left-width: 4px; }
         .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid #edf2f7; padding-bottom: 8px; }
 
-        .btn-primary { padding: 8px 16px; background: #2c3e50; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 14px; text-decoration: none; }
+        .btn-primary { padding: 8px 16px; background: #2c3e50; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 14px; text-decoration: none; display: inline-block; font-family: inherit; }
         .btn-primary:hover { background: #1a202c; }
         
         .btn-view { background-color: #2b6cb0; color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; padding: 6px 12px; border-radius: 4px; display: inline-block; transition: background 0.2s; border: none; }
@@ -61,9 +61,11 @@
         .ticket-cb { transform: scale(1.2); cursor: pointer; }
         
         /* 頂部按鈕群組 */
-        .header-actions { display: flex; gap: 10px; }
+        .header-actions { display: flex; gap: 10px; flex-wrap: wrap; }
         .btn-secondary { background-color: #4a5568; }
         .btn-secondary:hover { background-color: #2d3748; }
+        .btn-success { background-color: #38a169; }
+        .btn-success:hover { background-color: #276749; }
     </style>
 </head>
 <body>
@@ -71,6 +73,7 @@
 <div class="header">
     <h1>遊覽車工單管理</h1>
     <div class="header-actions">
+        <button onclick="exportFinance()" class="btn-primary btn-success">[ 匯出財務報表 ]</button>
         <a href="/admin/public/index.php/admin/ticket_groups" class="btn-primary btn-secondary">[ 工單群組管理 ]</a>
         <a href="/admin/public/index.php/admin/dispatch" class="btn-primary">[ + 新建工單 ]</a>
     </div>
@@ -232,7 +235,6 @@ function renderTickets(tickets) {
             const projectName = t.details?.project_name || '<span style="color:#a0aec0; font-size:13px;">(一般工單)</span>';
             const cleanProjectName = t.details?.project_name || '一般工單'; 
             
-            // 加入車型與台數的顯示邏輯
             const busCount = t.details?.bus_count || 1;
             const paxInfo = t.details?.pax ? ` - ${t.details.pax} <strong style="color:#c05621;">(共 ${busCount} 台)</strong>` : '';
 
@@ -344,6 +346,26 @@ function updateSelectedCount() {
     } else {
         bar.style.display = 'none';
     }
+}
+
+// 匯出財務請款報表功能
+function exportFinance() {
+    // 取得當前月份作為預設值
+    const today = new Date();
+    const defaultMonth = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
+    
+    const month = prompt('請輸入要匯出的「用車月份」 (格式 YYYY-MM)：\n(若要匯出所有歷史結案單，請清空輸入框並按確定)', defaultMonth);
+    
+    // 按下取消則中止
+    if (month === null) return;
+    
+    let url = '/admin/public/index.php/api/tickets/export_finance';
+    if (month.trim() !== '') {
+        url += '?month=' + encodeURIComponent(month.trim());
+    }
+    
+    // 直接觸發下載
+    window.location.href = url;
 }
 
 async function createNewGroup() {
