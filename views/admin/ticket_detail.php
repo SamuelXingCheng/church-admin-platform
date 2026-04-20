@@ -82,9 +82,18 @@
                     <div class="info-value"><input type="date" id="tEndDate" class="form-control"></div>
                 </div>
                 <div class="info-row">
-                    <div class="info-label">車型人數</div>
-                    <div class="info-value"><input type="text" id="tPax" class="form-control" placeholder="輸入需求車型與人數"></div>
+                    <div class="info-label">車型數量</div>
+                    <div class="info-value" style="display: flex; gap: 10px;">
+                        <input type="text" id="tPax" class="form-control" placeholder="如：43人座" style="flex: 2;">
+                        <input type="number" id="tBusCount" class="form-control" placeholder="台數" style="flex: 1;" min="1">
+                    </div>
                 </div>
+                
+                <div class="info-row">
+                    <div class="info-label">車長資訊</div>
+                    <div class="info-value"><input type="text" id="tBusCaptain" class="form-control" placeholder="輸入車長姓名與聯絡電話 (顯示於廠商頁面)"></div>
+                </div>
+
                 <div class="info-row">
                     <div class="info-label">備註事項</div>
                     <div class="info-value"><input type="text" id="tRemarks" class="form-control" placeholder="輸入備註事項"></div>
@@ -178,7 +187,6 @@
 const urlParams = new URLSearchParams(window.location.search);
 const ticketNo = urlParams.get('no');
 
-// 全域變數：追蹤表單是否被修改
 let isFormDirty = false;
 
 function toggleCustomProject(val, targetId) { document.getElementById(targetId).style.display = val === 'custom' ? 'block' : 'none'; }
@@ -191,27 +199,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     await fetchProjects();
     fetchDetail();
 
-    // === 防呆機制一：監聽左側面板的所有輸入變更 ===
     document.getElementById('editorPanel').addEventListener('input', function(e) {
         if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) {
             isFormDirty = true;
         }
     });
 
-    // === 防呆機制二：攔截返回列表按鈕 ===
     document.getElementById('btnBack').addEventListener('click', function(e) {
         if (isFormDirty) {
             if (!confirm('【警告】您有尚未儲存的資訊或行程修改！\n\n點擊「確定」放棄修改並離開，\n點擊「取消」留在本頁並按下儲存。')) {
-                e.preventDefault(); // 阻止網頁跳轉
+                e.preventDefault(); 
             }
         }
     });
 
-    // === 防呆機制三：攔截瀏覽器重新整理、關閉分頁或上一頁 ===
     window.addEventListener('beforeunload', function (e) {
         if (isFormDirty) {
             e.preventDefault();
-            e.returnValue = ''; // 觸發瀏覽器內建的離開確認框
+            e.returnValue = ''; 
         }
     });
 });
@@ -224,7 +229,7 @@ async function fetchProjects() {
             const select = document.getElementById('tProjectNameSelect');
             select.innerHTML = '<option value="">一般工單 (不歸屬專案)</option>';
             result.data.forEach(p => { select.innerHTML += `<option value="${p}">${p}</option>`; });
-            select.innerHTML += '<option value="custom">➕ 新增其他專案...</option>';
+            select.innerHTML += '<option value="custom">[ 新增其他專案... ]</option>';
         }
     } catch (e) { console.error("無法載入專案列表", e); }
 }
@@ -260,6 +265,11 @@ async function fetchDetail() {
             document.getElementById('tStartDate').value = details.start_date || '';
             document.getElementById('tEndDate').value = details.end_date || '';
             document.getElementById('tPax').value = details.pax || '';
+            document.getElementById('tBusCount').value = details.bus_count || 1;
+            
+            // 寫入車長資訊
+            document.getElementById('tBusCaptain').value = details.bus_captain || '';
+            
             document.getElementById('tRemarks').value = details.remarks || '';
             
             if (details.start_date && details.end_date && details.start_date !== details.end_date) {
@@ -273,14 +283,11 @@ async function fetchDetail() {
             
             renderItineraryEdit(details.itinerary, details.start_date);
             
-            // 處理簽核狀態與網址常駐顯示
             if (result.data.approval_token) {
                 if (result.data.approval_status === 'approved') {
-                    // 已簽核：顯示簽名圖片
                     document.getElementById('signatureSection').style.display = 'block';
                     document.getElementById('signatureImg').src = `/admin/public/uploads/signatures/signature_${result.data.approval_token}.png`;
                 } else {
-                    // 尚未簽核 (Pending)：把專屬網址牢牢釘在畫面上！
                     const linkBox = document.getElementById('approvalLinkBox');
                     const link = `${window.location.protocol}//${window.location.host}/admin/public/index.php/approve?token=${result.data.approval_token}`;
                     linkBox.style.display = 'block';
@@ -291,10 +298,11 @@ async function fetchDetail() {
             
             fetchQuotes();
 
-            // 資料剛載入完畢，確保 Dirty 狀態為 false
             setTimeout(() => { isFormDirty = false; }, 100);
+        } else {
+            alert('載入失敗：' + (result.error || '未知錯誤'));
         }
-    } catch (e) { alert('載入失敗'); }
+    } catch (e) { alert('載入失敗，請檢查網路連線'); }
 }
 
 async function saveBasicInfo() {
@@ -309,17 +317,18 @@ async function saveBasicInfo() {
                 start_date: document.getElementById('tStartDate').value,
                 end_date: document.getElementById('tEndDate').value,
                 pax: document.getElementById('tPax').value,
-                remarks: document.getElementById('tRemarks').value
+                bus_captain: document.getElementById('tBusCaptain').value, // 儲存車長資訊
+                remarks: document.getElementById('tRemarks').value,
+                bus_count: document.getElementById('tBusCount').value
             })
         });
         if (response.ok) {
-            isFormDirty = false; // 儲存成功，解除防呆警報
+            isFormDirty = false; 
             alert('基本資訊已更新');
         } else alert('更新失敗');
     } catch(e) { alert('連線異常'); }
 }
 
-/* ================= 行程編輯與文案生成區塊 ================= */
 function renderItineraryEdit(itinerary, startDateFallback) {
     const container = document.getElementById('editItineraryList');
     container.innerHTML = '';
@@ -361,7 +370,7 @@ async function saveItinerary() {
             body: JSON.stringify({ ticket_no: ticketNo, itinerary: newItinerary })
         });
         if (response.ok) {
-            isFormDirty = false; // 儲存成功，解除防呆警報
+            isFormDirty = false; 
             alert('行程修改已成功儲存至資料庫。');
         } else alert('儲存失敗');
     } catch(e) { alert('連線異常'); }
@@ -390,14 +399,13 @@ function generateUpdateText() {
     document.getElementById('updateTextContent').value = text;
     document.getElementById('updateTextBox').style.display = 'block';
     
-    isFormDirty = false; // 生成文案視同已處理，解除防呆
+    isFormDirty = false; 
 }
 
 function copyUpdateText() {
     navigator.clipboard.writeText(document.getElementById('updateTextContent').value).then(() => alert('已複製變更文案。'));
 }
 
-/* ================= 報價單與狀態管理區塊 ================= */
 async function fetchQuotes() {
     const listDiv = document.getElementById('quotesList');
     if (!ticketNo) return;

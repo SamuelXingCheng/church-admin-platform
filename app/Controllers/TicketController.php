@@ -166,11 +166,14 @@ class TicketController
         $input = json_decode(file_get_contents('php://input'), true);
         
         try {
+            require_once BASE_PATH . '/app/Models/Ticket.php';
             Ticket::updateBasic($input['ticket_no'], $input['applicant_name'], [
-                'project_name' => $input['project_name'] ?? '', // 新增這行接收行程名稱
+                'project_name' => $input['project_name'] ?? '',
                 'start_date'   => $input['start_date'] ?? '',
                 'end_date'     => $input['end_date'] ?? '',
                 'pax'          => $input['pax'] ?? '',
+                'bus_count'    => (int)($input['bus_count'] ?? 1), // 新增這行：接收車輛數
+                'bus_captain'  => $input['bus_captain'] ?? '',
                 'remarks'      => $input['remarks'] ?? ''
             ]);
             echo json_encode(['status' => 'success']);
@@ -194,5 +197,63 @@ class TicketController
             http_response_code(500);
             echo json_encode(['error' => $e->getMessage()]);
         }
+    }
+    
+    public function generateVendorLink(): void 
+    {
+        $input = json_decode(file_get_contents('php://input'), true);
+        $ticketNos = $input['ticket_nos'] ?? [];
+        $vendorName = $input['vendor_name'] ?? '';
+        
+        if(empty($ticketNos) || empty($vendorName)) {
+            http_response_code(400); echo json_encode(['error'=>'參數錯誤']); return;
+        }
+        
+        $tStr = implode(',', $ticketNos);
+        $secret = $_ENV['HASH_SECRET_KEY'] ?? 'default_church_secret';
+        $sign = hash_hmac('sha256', $tStr . '|' . $vendorName, $secret);
+        
+        $url = "/admin/public/index.php/vendor?t=" . urlencode($tStr) . "&v=" . urlencode($vendorName) . "&s=" . $sign;
+        $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http";
+        $domain = $_SERVER['HTTP_HOST'];
+        
+        echo json_encode(['status'=>'success', 'url' => "{$protocol}://{$domain}{$url}"]);
+    }
+
+    public function getVendorBatch(): void 
+    {
+        $t = $_GET['t'] ?? '';
+        $v = $_GET['v'] ?? '';
+        $s = $_GET['s'] ?? '';
+        $secret = $_ENV['HASH_SECRET_KEY'] ?? 'default_church_secret';
+        
+        if(hash_hmac('sha256', $t . '|' . $v, $secret) !== $s) {
+            http_response_code(403); echo json_encode(['error'=>'安全簽章驗證失敗，這是無效或遭竄改的連結。']); return;
+        }
+        
+        require_once BASE_PATH . '/app/Models/Ticket.php';
+        $tickets = Ticket::getMultipleByNos(explode(',', $t));
+        echo json_encode(['status'=>'success', 'data'=>$tickets, 'vendor'=>$v]);
+    }
+
+    public function updateDriverInfo(): void 
+    {
+        $input = json_decode(file_get_contents('php://input'), true);
+        $t = $input['t'] ?? '';
+        $v = $input['v'] ?? '';
+        $s = $input['s'] ?? '';
+        $secret = $_ENV['HASH_SECRET_KEY'] ?? 'default_church_secret';
+        
+        if(hash_hmac('sha256', $t . '|' . $v, $secret) !== $s) {
+            http_response_code(403); echo json_encode(['error'=>'無權限修改']); return;
+        }
+        
+        if(!in_array($input['ticket_no'], explode(',', $t))) {
+            http_response_code(403); echo json_encode(['error'=>'不允許修改此工單']); return;
+        }
+        
+        require_once BASE_PATH . '/app/Models/Ticket.php';
+        Ticket::updateDriverInfo($input['ticket_no'], $input['driver_name']??'', $input['driver_phone']??'', $input['license_plate']??'');
+        echo json_encode(['status'=>'success']);
     }
 }

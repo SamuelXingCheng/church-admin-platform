@@ -22,19 +22,25 @@ try {
     $basePath = '/admin/public'; 
     
     // 3. 核心修正：逐步過濾路由字串
-    // 先剔除 /admin/public
     $route = str_replace($basePath, '', $requestUri);
-    
-    // 再剔除 /index.php (關鍵：這能解決您目前遇到的錯誤)
     $route = str_replace('/index.php', '', $route);
     
-    // 如果過濾完是空的，代表是首頁
     if ($route === '' || $route === '/') {
         $route = '/';
     }
 
     // 4. 路由分發
     switch ($route) {
+        // --- [新增] 實體網頁：廠商群組派車回填入口 ---
+        case '/vendor': 
+            require_once BASE_PATH . '/views/vendor_portal.php';
+            break;
+
+        // --- [新增] 實體網頁：工單群組管理 ---
+        case '/admin/ticket_groups':
+            require_once BASE_PATH . '/views/admin/ticket_groups.php';
+            break;
+
         // 軌道 A: API - 第一階段解析
         case '/api/ticket/parse':
             require_once BASE_PATH . '/app/Controllers/TicketController.php';
@@ -54,22 +60,43 @@ try {
             require_once BASE_PATH . '/views/admin/dispatch.php';
             break;
         
-        // [新增] 軌道 A: API - 獲取歷史工單列表
+        // 軌道 A: API - 獲取歷史工單列表
         case '/api/tickets/list':
             require_once BASE_PATH . '/app/Controllers/TicketController.php';
             $controller = new TicketController();
             $controller->list();
             break;
         
-            // [新增] 軌道 A: 後台 - 歷史工單列表
+        // 軌道 A: 後台 - 歷史工單列表
         case '/admin/tickets':
             require_once BASE_PATH . '/views/admin/tickets.php';
             break;
 
-        // [新增] 軌道 A: API - 獲取單一工單與更新狀態
+        // 軌道 A: API - 獲取單一工單與更新狀態
         case '/api/tickets/get':
             require_once BASE_PATH . '/app/Controllers/TicketController.php';
             (new TicketController())->get();
+            break;
+        
+        case '/api/dispatch_groups/create':
+            require_once BASE_PATH . '/app/Controllers/DispatchGroupController.php';
+            (new DispatchGroupController())->create();
+            break;
+        case '/api/dispatch_groups/list':
+            require_once BASE_PATH . '/app/Controllers/DispatchGroupController.php';
+            (new DispatchGroupController())->list();
+            break;
+        case '/api/dispatch_groups/add_tickets':
+            require_once BASE_PATH . '/app/Controllers/DispatchGroupController.php';
+            (new DispatchGroupController())->addTickets();
+            break;
+        case '/api/dispatch_groups/get_by_token':
+            require_once BASE_PATH . '/app/Controllers/DispatchGroupController.php';
+            (new DispatchGroupController())->getByToken();
+            break;
+        case '/api/dispatch_groups/update_driver':
+            require_once BASE_PATH . '/app/Controllers/DispatchGroupController.php';
+            (new DispatchGroupController())->updateDriver();
             break;
 
         case '/api/tickets/update':
@@ -77,7 +104,7 @@ try {
             (new TicketController())->update();
             break;
 
-        // [新增] 軌道 A: 前端 - 單一工單管理詳情頁
+        // 軌道 A: 前端 - 單一工單管理詳情頁
         case '/admin/tickets/detail':
             require_once BASE_PATH . '/views/admin/ticket_detail.php';
             break;
@@ -118,7 +145,7 @@ try {
             (new QuoteController())->listByTicket();
             break;
         
-        // [新增] 軌道 C/D 共通: API - 簽核讀取與送出
+        // 軌道 C/D 共通: API - 簽核讀取與送出
         case '/api/approval/get':
             require_once BASE_PATH . '/app/Controllers/ApprovalController.php';
             (new ApprovalController())->get();
@@ -129,7 +156,7 @@ try {
             (new ApprovalController())->sign();
             break;
 
-        // [新增] 軌道 C/D 共通: API - 報價單 AI 視覺解析
+        // 軌道 C/D 共通: API - 報價單 AI 視覺解析
         case '/api/quotes/parse':
             require_once BASE_PATH . '/app/Controllers/QuoteController.php';
             (new QuoteController())->parseAi();

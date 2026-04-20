@@ -124,10 +124,17 @@
         <div id="itineraryList" class="itinerary-list"></div>
         <button type="button" class="btn-secondary" onclick="addStep('', '', '', '')">+ 新增站點</button>
 
-        <div class="form-group">
-            <label>人數/車型規格</label>
-            <input type="text" id="adjPax">
+        <div class="row">
+            <div class="col form-group">
+                <label>車型規格 (如: 43人座)</label>
+                <input type="text" id="adjPax">
+            </div>
+            <div class="col form-group">
+                <label>訂車數量 (台)</label>
+                <input type="number" id="adjBusCount" value="1" min="1">
+            </div>
         </div>
+
         <div class="form-group">
             <label>備註事項</label>
             <textarea id="adjRemarks" rows="2"></textarea>
@@ -310,6 +317,7 @@ async function confirmAndCreate() {
         start_date: document.getElementById('adjStartDate').value,
         end_date: document.getElementById('adjEndDate').value,
         pax: document.getElementById('adjPax').value,
+        bus_count: parseInt(document.getElementById('adjBusCount').value) || 1, // 新增這行
         remarks: document.getElementById('adjRemarks').value,
         itinerary
     };
@@ -339,7 +347,7 @@ function generateVendorQuote(d) {
         return `[${dStr}${i.time}] ${i.location}${i.action ? ' (' + i.action + ')' : ''}`;
     }).join('\n');
     
-    const template = `您好，詢價行程如下：\n\n【用車方式】${tripTypeTxt}\n【用車日期】${d.start_date}${d.start_date !== d.end_date ? ' 至 ' + d.end_date : ''}\n【需求車款】${d.pax}\n【行程路線】\n${route}\n【備註】${d.remarks || '無'}\n\n再請協助報價，謝謝！`;
+    const template = `您好，詢價行程如下：\n\n【用車方式】${tripTypeTxt}\n【用車日期】${d.start_date}${d.start_date !== d.end_date ? ' 至 ' + d.end_date : ''}\n【需求車款】${d.pax} (共 ${d.bus_count} 台)\n【行程路線】\n${route}\n【備註】${d.remarks || '無'}\n\n再請協助報價，謝謝！`;
     document.getElementById('vendorQuoteText').innerText = template;
 }
 

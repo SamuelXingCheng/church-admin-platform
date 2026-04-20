@@ -27,8 +27,8 @@ class Ticket
 
             $stmtDetails = $db->prepare("
                 INSERT INTO ticket_details 
-                (ticket_id, project_name, start_date, end_date, pax, remarks, itinerary_json) 
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                (ticket_id, project_name, start_date, end_date, pax, bus_count, bus_captain, remarks, itinerary_json) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
             $stmtDetails->execute([
                 $ticketId,
@@ -36,6 +36,8 @@ class Ticket
                 $details['start_date'] ?? null,
                 $details['end_date'] ?? null,
                 $details['pax'] ?? null,
+                $details['bus_count'] ?? 1,
+                $details['bus_captain'] ?? null,
                 $details['remarks'] ?? null,
                 json_encode($details['itinerary'] ?? [], JSON_UNESCAPED_UNICODE)
             ]);
@@ -53,7 +55,8 @@ class Ticket
         $db = Database::getConnection();
         $stmt = $db->prepare("
             SELECT t.id, t.ticket_no, t.type, t.sub_category, t.status, t.applicant_name, t.created_at, 
-                   td.project_name, td.start_date, td.end_date, td.pax, td.remarks, td.itinerary_json,
+                   td.project_name, td.start_date, td.end_date, td.pax, td.bus_count, td.bus_captain, td.remarks, td.itinerary_json,
+                   td.driver_name, td.driver_phone, td.license_plate,
                    (SELECT vendor_name_manual FROM quotes WHERE ticket_id = t.id ORDER BY is_selected DESC, id DESC LIMIT 1) as vendor_name
             FROM tickets t
             LEFT JOIN ticket_details td ON t.id = td.ticket_id
@@ -62,18 +65,22 @@ class Ticket
         $stmt->execute();
         $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        // 為了不影響前端 JS 的寫法，後端在傳出時自動打包成 details 物件
         foreach ($results as &$row) {
             $row['details'] = [
                 'project_name' => $row['project_name'],
                 'start_date'   => $row['start_date'],
                 'end_date'     => $row['end_date'],
                 'pax'          => $row['pax'],
+                'bus_count'    => $row['bus_count'],
+                'bus_captain'  => $row['bus_captain'],
                 'remarks'      => $row['remarks'],
+                'driver_name'  => $row['driver_name'],
+                'driver_phone' => $row['driver_phone'],
+                'license_plate'=> $row['license_plate'],
                 'itinerary'    => !empty($row['itinerary_json']) ? json_decode($row['itinerary_json'], true) : []
             ];
             $row['created_at'] = $row['created_at'] ?? ''; 
-            unset($row['project_name'], $row['start_date'], $row['end_date'], $row['pax'], $row['remarks'], $row['itinerary_json']);
+            unset($row['project_name'], $row['start_date'], $row['end_date'], $row['pax'], $row['bus_count'], $row['bus_captain'], $row['remarks'], $row['itinerary_json'], $row['driver_name'], $row['driver_phone'], $row['license_plate']);
         }
         return $results;
     }
@@ -81,10 +88,10 @@ class Ticket
     public static function getByNo(string $ticketNo): ?array
     {
         $db = Database::getConnection();
-        // 修正：撈取最新的 Token 與其狀態，不管是否已簽核都先抓出來
         $stmt = $db->prepare("
             SELECT t.id, t.ticket_no, t.type, t.sub_category, t.status, t.applicant_name, t.created_at, 
-                   td.project_name, td.start_date, td.end_date, td.pax, td.remarks, td.itinerary_json,
+                   td.project_name, td.start_date, td.end_date, td.pax, td.bus_count, td.bus_captain, td.remarks, td.itinerary_json,
+                   td.driver_name, td.driver_phone, td.license_plate,
                    (SELECT vendor_name_manual FROM quotes WHERE ticket_id = t.id ORDER BY is_selected DESC, id DESC LIMIT 1) as vendor_name,
                    (SELECT token FROM approvals WHERE ticket_id = t.id ORDER BY id DESC LIMIT 1) as approval_token,
                    (SELECT status FROM approvals WHERE ticket_id = t.id ORDER BY id DESC LIMIT 1) as approval_status
@@ -101,11 +108,16 @@ class Ticket
                 'start_date'   => $row['start_date'],
                 'end_date'     => $row['end_date'],
                 'pax'          => $row['pax'],
+                'bus_count'    => $row['bus_count'],
+                'bus_captain'  => $row['bus_captain'],
                 'remarks'      => $row['remarks'],
+                'driver_name'  => $row['driver_name'],
+                'driver_phone' => $row['driver_phone'],
+                'license_plate'=> $row['license_plate'],
                 'itinerary'    => !empty($row['itinerary_json']) ? json_decode($row['itinerary_json'], true) : []
             ];
             $row['created_at'] = $row['created_at'] ?? ''; 
-            unset($row['project_name'], $row['start_date'], $row['end_date'], $row['pax'], $row['remarks'], $row['itinerary_json']);
+            unset($row['project_name'], $row['start_date'], $row['end_date'], $row['pax'], $row['bus_count'], $row['bus_captain'], $row['remarks'], $row['itinerary_json'], $row['driver_name'], $row['driver_phone'], $row['license_plate']);
             return $row;
         }
         return null;
@@ -126,7 +138,7 @@ class Ticket
 
             $stmtUp = $db->prepare("
                 UPDATE ticket_details 
-                SET project_name = ?, start_date = ?, end_date = ?, pax = ?, remarks = ?
+                SET project_name = ?, start_date = ?, end_date = ?, pax = ?, bus_count = ?, bus_captain = ?, remarks = ?
                 WHERE ticket_id = ?
             ");
             $stmtUp->execute([
@@ -134,6 +146,8 @@ class Ticket
                 $newDetails['start_date'] ?? null,
                 $newDetails['end_date'] ?? null,
                 $newDetails['pax'] ?? null,
+                $newDetails['bus_count'] ?? 1,
+                $newDetails['bus_captain'] ?? null,
                 $newDetails['remarks'] ?? null,
                 $ticketId
             ]);
@@ -165,9 +179,6 @@ class Ticket
         return $stmt->execute([$status, $ticketNo]);
     }
 
-    /**
-     * 動態撈取所有不重複的「行程名稱」
-     */
     public static function getProjectNames(): array
     {
         $db = Database::getConnection();
@@ -178,5 +189,54 @@ class Ticket
             ORDER BY project_name ASC
         ");
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    public static function getMultipleByNos(array $ticketNos): array
+    {
+        if (empty($ticketNos)) return [];
+        $db = Database::getConnection();
+        $inQuery = implode(',', array_fill(0, count($ticketNos), '?'));
+        
+        $stmt = $db->prepare("
+            SELECT t.id, t.ticket_no, t.type, t.sub_category, t.status, t.applicant_name, 
+                   td.project_name, td.start_date, td.end_date, td.pax, td.bus_count, td.bus_captain, td.remarks, td.itinerary_json,
+                   td.driver_name, td.driver_phone, td.license_plate
+            FROM tickets t
+            LEFT JOIN ticket_details td ON t.id = td.ticket_id
+            WHERE t.ticket_no IN ($inQuery)
+            ORDER BY td.start_date ASC
+        ");
+        $stmt->execute($ticketNos);
+        $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($results as &$row) {
+            $row['details'] = [
+                'project_name' => $row['project_name'],
+                'start_date'   => $row['start_date'],
+                'end_date'     => $row['end_date'],
+                'pax'          => $row['pax'],
+                'bus_count'    => $row['bus_count'],
+                'bus_captain'  => $row['bus_captain'],
+                'remarks'      => $row['remarks'],
+                'driver_name'  => $row['driver_name'],
+                'driver_phone' => $row['driver_phone'],
+                'license_plate'=> $row['license_plate'],
+                'itinerary'    => !empty($row['itinerary_json']) ? json_decode($row['itinerary_json'], true) : []
+            ];
+            unset($row['project_name'], $row['start_date'], $row['end_date'], $row['pax'], $row['bus_count'], $row['bus_captain'], $row['remarks'], $row['itinerary_json'], $row['driver_name'], $row['driver_phone'], $row['license_plate']);
+        }
+        return $results;
+    }
+
+    public static function updateDriverInfo(string $ticketNo, string $driverName, string $driverPhone, string $licensePlate): bool
+    {
+        $db = Database::getConnection();
+        $stmtFind = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
+        $stmtFind->execute([$ticketNo]);
+        $ticketId = $stmtFind->fetchColumn();
+        if (!$ticketId) return false;
+
+        $stmtUp = $db->prepare("UPDATE ticket_details SET driver_name = ?, driver_phone = ?, license_plate = ? WHERE ticket_id = ?");
+        return $stmtUp->execute([$driverName, $driverPhone, $licensePlate, $ticketId]);
     }
 }
