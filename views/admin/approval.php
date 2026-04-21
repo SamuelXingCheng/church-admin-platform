@@ -51,6 +51,10 @@
         .status-completed { background: #f0fff4; border: 1px solid #9ae6b4; padding: 20px; text-align: center; border-radius: 4px; margin-top: 20px; }
         .status-completed h3 { color: #22543d; margin-top: 0; font-size: 16px; }
         .status-completed div { font-size: 14px; color: #276749; line-height: 1.5; }
+
+        /* 新增：VIP 大廳返回按鈕樣式 */
+        .btn-vip-return { display: block; background: #ed8936; color: white; text-align: center; padding: 15px; border-radius: 4px; text-decoration: none; font-weight: bold; margin-top: 20px; transition: background 0.2s; font-size: 15px; border: 1px solid #dd6b20; }
+        .btn-vip-return:hover { background: #dd6b20; }
     </style>
 </head>
 <body>
@@ -100,6 +104,9 @@ function renderContent(data) {
     const details = data.details || {};
     const pName = details.project_name ? details.project_name : '(一般工單)';
     
+    // 生成 VIP 返回按鈕 HTML
+    const vipReturnBtn = data.vip_url ? `<a href="${data.vip_url}" class="btn-vip-return">[ 返回【${data.applicant_name}】的專屬服務大廳 ]</a>` : '';
+    
     let html = `
         <div class="info-row"><div class="info-label">專案名稱</div><div class="info-value" style="color:#2c3e50;">${pName}</div></div>
         <div class="info-row"><div class="info-label">用車申請人</div><div class="info-value">${data.applicant_name}</div></div>
@@ -128,6 +135,7 @@ function renderContent(data) {
                 <div>核准人員：${data.role_name} - ${data.approver_name}</div>
                 <div>系統已通知管理員進行後續派車作業。</div>
             </div>
+            ${vipReturnBtn}
         `;
         contentDiv.innerHTML = html;
     } else {
@@ -154,11 +162,12 @@ function renderContent(data) {
 
                 <div class="form-group">
                     <label>正楷姓名 (辨識用途)</label>
-                    <input type="text" id="approverName" placeholder="請輸入全名">
+                    <input type="text" id="approverName" value="${data.applicant_name}" placeholder="請輸入全名">
                 </div>
                 
                 <button class="btn-submit" id="submitBtn" onclick="submitApproval()">確認無誤並同意報價</button>
             </div>
+            ${vipReturnBtn}
         `;
         contentDiv.innerHTML = html;
         initSignaturePad();
@@ -252,7 +261,7 @@ async function submitApproval() {
 
         if (response.ok && result.status === 'success') {
             alert('簽核手續已完成！');
-            fetchApprovalData();
+            fetchApprovalData(); // 重新讀取畫面，會自動顯示完成狀態並出現返回大廳的按鈕
         } else {
             alert('簽核失敗：' + (result.error || '發生錯誤'));
             btn.disabled = false; 

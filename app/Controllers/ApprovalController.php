@@ -24,6 +24,20 @@ class ApprovalController
             $data = Approval::getByToken($token);
             if (!$data) throw new Exception("該簽核連結無效或已被註銷");
 
+            // --- 新增：自動運算該申請人的 VIP 專屬網址 ---
+            $applicantName = $data['applicant_name'] ?? '';
+            $vipUrl = '';
+            if ($applicantName) {
+                $secret = $_ENV['HASH_SECRET_KEY'] ?? 'default_church_secret';
+                $sign = hash_hmac('sha256', $applicantName, $secret);
+                $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http";
+                $vipUrl = "{$protocol}://{$_SERVER['HTTP_HOST']}/admin/public/index.php/requester?u=" . urlencode($applicantName) . "&s=" . $sign;
+            }
+            
+            // 將算好的 VIP 網址打包進去回傳給前端
+            $data['vip_url'] = $vipUrl;
+            // -----------------------------------------------
+
             echo json_encode(['status' => 'success', 'data' => $data]);
         } catch (Exception $e) {
             http_response_code(404);

@@ -36,6 +36,9 @@ try {
             require_once BASE_PATH . '/views/vendor_portal.php';
             break;
 
+        case '/admin/requesters':
+            require_once BASE_PATH . '/views/admin/requesters.php'; break;
+
         // --- [新增] 實體網頁：工單群組管理 ---
         case '/admin/ticket_groups':
             require_once BASE_PATH . '/views/admin/ticket_groups.php';
@@ -139,6 +142,29 @@ try {
         case '/api/quotes/submit':
             require_once BASE_PATH . '/app/Controllers/QuoteController.php';
             (new QuoteController())->submit();
+            break;
+
+        // 實體網頁：VIP 申請人專屬入口
+        case '/requester':
+            require_once BASE_PATH . '/views/requester_portal.php';
+            break;
+
+        case '/api/requesters/list':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->getApplicants(); break;
+
+        // API：申請人相關操作
+        case '/api/requester/generate_link':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->generateRequesterLink();
+            break;
+        case '/api/requester/list':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->getRequesterTickets();
+            break;
+        case '/api/requester/create':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->createFromRequester();
             break;
 
         // 前端 - 免登入簽核頁面

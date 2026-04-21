@@ -363,4 +363,96 @@ class TicketController
             echo json_encode(['error' => $e->getMessage()]);
         }
     }
+
+    /**
+     * API: 產生申請人專屬入口連結
+     */
+    public function generateRequesterLink(): void
+    {
+        $input = json_decode(file_get_contents('php://input'), true);
+        $applicantName = $input['applicant_name'] ?? '';
+        
+        if (empty($applicantName)) {
+            http_response_code(400); echo json_encode(['error' => '請輸入申請人名稱']); return;
+        }
+        
+        $secret = $_ENV['HASH_SECRET_KEY'] ?? 'default_church_secret';
+        $sign = hash_hmac('sha256', $applicantName, $secret);
+        
+        $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http";
+        $url = "{$protocol}://{$_SERVER['HTTP_HOST']}/admin/public/index.php/requester?u=" . urlencode($applicantName) . "&s=" . $sign;
+        
+        echo json_encode(['status' => 'success', 'url' => $url]);
+    }
+
+    /**
+     * API: 讀取專屬申請人的所有工單
+     */
+    public function getRequesterTickets(): void
+    {
+        $u = $_GET['u'] ?? '';
+        $s = $_GET['s'] ?? '';
+        $secret = $_ENV['HASH_SECRET_KEY'] ?? 'default_church_secret';
+        
+        if (hash_hmac('sha256', $u, $secret) !== $s) {
+            http_response_code(403); echo json_encode(['error' => '安全簽章驗證失敗，無效的連結。']); return;
+        }
+        
+        require_once BASE_PATH . '/app/Models/Ticket.php';
+        $tickets = Ticket::getByApplicant($u);
+        echo json_encode(['status' => 'success', 'data' => $tickets, 'applicant' => $u]);
+    }
+
+    /**
+     * API: 申請人自行建立新工單
+     */
+    public function createFromRequester(): void
+    {
+        $input = json_decode(file_get_contents('php://input'), true);
+        $u = $input['u'] ?? '';
+        $s = $input['s'] ?? '';
+        $secret = $_ENV['HASH_SECRET_KEY'] ?? 'default_church_secret';
+        
+        if (hash_hmac('sha256', $u, $secret) !== $s) {
+            http_response_code(403); echo json_encode(['error' => '權限驗證失敗']); return;
+        }
+
+        try {
+            require_once BASE_PATH . '/app/Models/Ticket.php';
+            $ticketNo = Ticket::create('bus', 'transport', $u, [
+                'project_name' => $input['project_name'] ?? '一般行程',
+                'start_date'   => $input['start_date'] ?? '',
+                'end_date'     => $input['end_date'] ?? '',
+                'pax'          => $input['pax'] ?? '',
+                'bus_count'    => (int)($input['bus_count'] ?? 1),
+                'remarks'      => $input['remarks'] ?? '',
+                'itinerary'    => [['date' => $input['start_date'] ?? '', 'time' => '08:00', 'location' => $input['route_summary'] ?? '', 'action' => '自動建單摘要']]
+            ]);
+            echo json_encode(['status' => 'success', 'ticket_no' => $ticketNo]);
+        } catch (Exception $e) {
+            http_response_code(500); echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * API: 取得所有 VIP 申請人列表，並自動計算他們的專屬網址
+     */
+    public function getApplicants(): void
+    {
+        require_once BASE_PATH . '/app/Models/Ticket.php';
+        $applicants = Ticket::getUniqueApplicants();
+        
+        $secret = $_ENV['HASH_SECRET_KEY'] ?? 'default_church_secret';
+        $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http";
+        $baseUrl = "{$protocol}://{$_SERVER['HTTP_HOST']}/admin/public/index.php/requester";
+
+        foreach ($applicants as &$app) {
+            $name = $app['applicant_name'];
+            $sign = hash_hmac('sha256', $name, $secret);
+            $app['vip_url'] = "{$baseUrl}?u=" . urlencode($name) . "&s=" . $sign;
+        }
+
+        echo json_encode(['status' => 'success', 'data' => $applicants]);
+    }
+
 }

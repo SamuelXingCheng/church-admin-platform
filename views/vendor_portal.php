@@ -35,7 +35,7 @@
         
         .group-header { background-color: #edf2f7; font-weight: 600; color: #2d3748; }
         
-        /* 狀態標籤樣式 (獨立拆分) */
+        /* 狀態標籤樣式 */
         .status-badge { padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; display: inline-block; }
         
         /* 訂車狀態 (教會進度) */
@@ -190,19 +190,20 @@ function renderList(tickets) {
         return;
     }
 
-    // 依據是否回報司機車牌進行分組
+    // 依據「訂車狀態」進行分組 (後端撈取時已按日期排序)
     const groups = {
-        'pending': { title: '[ 待處理 ] - 未回報司機車號', items: [] },
-        'completed': { title: '[ 已完成 ] - 已回報司機車號', items: [] }
+        'booked': { title: '[ 已訂車 ] - 懇請安排司機與車輛', items: [] },
+        'unquoted': { title: '[ 未報價 ] - 等待您的報價回覆', items: [] },
+        'quoted': { title: '[ 已收到報價 ] - 教會簽核處理中', items: [] }
     };
 
     tickets.forEach(t => {
-        const d = t.details || {};
-        const isCompleted = (d.driver_name && d.driver_name.trim() !== '') || (d.license_plate && d.license_plate.trim() !== '');
-        if (isCompleted) {
-            groups['completed'].items.push(t);
+        if (t.status === 'confirmed' || t.status === 'closed') {
+            groups['booked'].items.push(t);
+        } else if (t.status === 'approving' || t.status === 'approved') {
+            groups['quoted'].items.push(t);
         } else {
-            groups['pending'].items.push(t);
+            groups['unquoted'].items.push(t);
         }
     });
 
@@ -235,7 +236,7 @@ function renderList(tickets) {
             }
 
             // --- 判斷：派車狀態 (看廠商是否填寫) ---
-            const isCompleted = key === 'completed';
+            const isCompleted = (d.driver_name && d.driver_name.trim() !== '') || (d.license_plate && d.license_plate.trim() !== '');
             const dispatchStatusClass = isCompleted ? 'status-driver-done' : 'status-missing-driver';
             const dispatchStatusText = isCompleted ? '已回報司機車號' : '未回報司機車號';
             const cardClass = isCompleted ? 'card completed' : 'card';
@@ -246,7 +247,10 @@ function renderList(tickets) {
             const cleanProjectName = d.project_name || '一般工單';
             
             const captainDisplay = d.bus_captain ? `<strong style="color:#2b6cb0;">${d.bus_captain}</strong>` : '<span style="color:#a0aec0; font-size:12px;">尚未指派</span>';
-            const paxDisplay = (d.pax || '未填寫') + ` (共 ${d.bus_count || 1} 台)`;
+            
+            // 處理車款與台數的顯示
+            const busCount = d.bus_count || 1;
+            const paxDisplay = d.pax ? `${d.pax} <strong style="color:#c05621;">(共 ${busCount} 台)</strong>` : '未填寫';
 
             // 桌機版資料列
             tableBody.innerHTML += `
@@ -277,7 +281,7 @@ function renderList(tickets) {
                     </div>
                     <div style="font-size: 14px; margin-bottom: 8px;">
                         <span style="display:inline-block; width:65px; color:#718096;">車長/需求</span> 
-                        ${captainDisplay} (${paxDisplay})
+                        ${captainDisplay} <br><span style="display:inline-block; width:65px;"></span>(${paxDisplay})
                     </div>
                     <div style="font-size: 13px; color: #4a5568; margin-top: 10px; background: #f8fafc; padding: 10px; border-radius: 4px; border: 1px solid #edf2f7;">
                         ${summary}
@@ -315,11 +319,14 @@ function openDetail(ticketNo) {
         routeHtml = '<div style="color:#718096;">未提供詳細路線</div>';
     }
 
+    const busCount = d.bus_count || 1;
+    const paxDisplay = d.pax ? `${d.pax} (共 ${busCount} 台)` : '未填寫';
+
     const content = `
         <div class="info-row"><div class="info-label">單號</div><div class="info-value" style="font-family:monospace; color:#4a5568;">${t.ticket_no}</div></div>
         <div class="info-row"><div class="info-label">用車日期</div><div class="info-value" style="color:#2b6cb0;">${dateStr}</div></div>
         <div class="info-row"><div class="info-label">車長聯絡</div><div class="info-value">${d.bus_captain || '尚未指派聯絡人'}</div></div>
-        <div class="info-row"><div class="info-label">車型人數</div><div class="info-value">${d.pax || '未填寫'}</div></div>
+        <div class="info-row"><div class="info-label">車型數量</div><div class="info-value">${paxDisplay}</div></div>
         <div class="info-row"><div class="info-label">備註事項</div><div class="info-value" style="color:#e53e3e;">${d.remarks || '無'}</div></div>
         
         <div class="itinerary-box">${routeHtml}</div>

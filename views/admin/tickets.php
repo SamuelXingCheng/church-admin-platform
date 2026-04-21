@@ -24,12 +24,14 @@
         .ticket-table th:nth-child(3), .ticket-table td:nth-child(3),
         .ticket-table th:nth-child(4), .ticket-table td:nth-child(4),
         .ticket-table th:nth-child(6), .ticket-table td:nth-child(6),
-        .ticket-table th:nth-child(7), .ticket-table td:nth-child(7),
-        .ticket-table th:nth-child(8), .ticket-table td:nth-child(8) {
+        .ticket-table th:nth-child(7), .ticket-table td:nth-child(7) {
             white-space: nowrap; width: 1%; 
         }
         .ticket-table th:nth-child(5), .ticket-table td:nth-child(5) {
             width: auto; line-height: 1.5;
+        }
+        .ticket-table th:nth-child(8), .ticket-table td:nth-child(8) {
+            white-space: nowrap; width: 140px; 
         }
 
         .group-header { background-color: #edf2f7; font-weight: 600; color: #2d3748; }
@@ -54,7 +56,7 @@
         
         .btn-view { background-color: #2b6cb0; color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; padding: 6px 12px; border-radius: 4px; display: inline-block; transition: background 0.2s; border: none; }
         .btn-view:hover { background-color: #2c5282; }
-
+        
         .btn-danger { background-color: #e53e3e; color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; padding: 6px 12px; border-radius: 4px; display: inline-block; transition: background 0.2s; border: none; cursor: pointer; margin-left: 5px; }
         .btn-danger:hover { background-color: #c53030; }
 
@@ -63,12 +65,13 @@
         .btn-generate:hover { background: #3182ce; }
         .ticket-cb { transform: scale(1.2); cursor: pointer; }
         
-        /* 頂部按鈕群組 */
         .header-actions { display: flex; gap: 10px; flex-wrap: wrap; }
         .btn-secondary { background-color: #4a5568; }
         .btn-secondary:hover { background-color: #2d3748; }
         .btn-success { background-color: #38a169; }
         .btn-success:hover { background-color: #276749; }
+        .btn-vip { background-color: #ed8936; border: none; }
+        .btn-vip:hover { background-color: #dd6b20; }
     </style>
 </head>
 <body>
@@ -77,6 +80,7 @@
     <h1>遊覽車工單管理</h1>
     <div class="header-actions">
         <button onclick="exportFinance()" class="btn-primary btn-success">[ 匯出財務報表 ]</button>
+        <a href="/admin/public/index.php/admin/requesters" class="btn-primary btn-vip">[ 管理 VIP 訂車人 ]</a>
         <a href="/admin/public/index.php/admin/ticket_groups" class="btn-primary btn-secondary">[ 工單群組管理 ]</a>
         <a href="/admin/public/index.php/admin/dispatch" class="btn-primary">[ + 新建工單 ]</a>
     </div>
@@ -355,23 +359,14 @@ function updateSelectedCount() {
     }
 }
 
-// 匯出財務請款報表功能
 function exportFinance() {
-    // 取得當前月份作為預設值
     const today = new Date();
     const defaultMonth = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
-    
-    const month = prompt('請輸入要匯出的「用車月份」 (格式 YYYY-MM)：\n(若要匯出所有歷史結案單，請清空輸入框並按確定)', defaultMonth);
-    
-    // 按下取消則中止
+    const month = prompt('請輸入欲匯出之「用車月份」 (格式 YYYY-MM)：\n(若欲匯出所有歷史結案單，請清空輸入框並按確定)', defaultMonth);
     if (month === null) return;
     
     let url = '/admin/public/index.php/api/tickets/export_finance';
-    if (month.trim() !== '') {
-        url += '?month=' + encodeURIComponent(month.trim());
-    }
-    
-    // 直接觸發下載
+    if (month.trim() !== '') { url += '?month=' + encodeURIComponent(month.trim()); }
     window.location.href = url;
 }
 
@@ -380,7 +375,6 @@ async function createNewGroup() {
     const ticketNos = Array.from(checked).map(cb => cb.value);
     if (ticketNos.length === 0) return;
     
-    // 這裡輸入的名稱，將會變成詢價文案裡的專案名稱
     const groupName = prompt('請輸入群組名稱 (例如：26/6/10專案名稱)：');
     if (!groupName) return;
     const vendorName = prompt('請輸入發送對象的「廠商名稱」：');
@@ -394,26 +388,23 @@ async function createNewGroup() {
         const result = await response.json();
         
         if (response.ok && result.status === 'success') {
-            
-            // --- 組合專屬文案 ---
             const copyText = `您好，詢價「${groupName}」行程如下：\n${result.url}`;
             
             if (navigator.clipboard && window.isSecureContext) {
                 try {
                     await navigator.clipboard.writeText(copyText);
-                    alert('已成功建立群組，並自動複製詢價文案！\n\n您可以直接去 LINE 貼上傳給廠商了。');
+                    alert('已成功建立群組，並自動複製詢價文案，您可直接貼上並發送給廠商。');
                 } catch (err) {
-                    prompt('群組已建立！請手動複製以下訊息傳給廠商：', copyText);
+                    prompt('群組已建立完成。請手動複製以下訊息並發送給廠商：', copyText);
                 }
             } else {
-                prompt('群組已建立！(因非安全連線無法自動複製)\n請手動複製以下訊息傳給廠商：', copyText);
+                prompt('群組已建立完成。(因非安全連線無法自動複製)\n請手動複製以下訊息並發送給廠商：', copyText);
             }
             
-            // 清空勾選狀態
             document.querySelectorAll('.ticket-cb').forEach(cb => cb.checked = false);
             updateSelectedCount();
         } else { alert('建立失敗：' + result.error); }
-    } catch(e) { alert('連線失敗，請檢查網路。'); }
+    } catch(e) { alert('連線異常，請檢查網路狀態。'); }
 }
 
 async function addToExistingGroup() {
@@ -424,9 +415,9 @@ async function addToExistingGroup() {
     try {
         const res = await fetch('/admin/public/index.php/api/dispatch_groups/list');
         const result = await res.json();
-        if (!res.ok || result.data.length === 0) { alert('目前沒有任何群組，請先建立新群組。'); return; }
+        if (!res.ok || result.data.length === 0) { alert('目前無任何群組，請先建立新群組。'); return; }
 
-        let promptText = "請輸入要加入的群組編號 (ID)：\n\n";
+        let promptText = "請輸入欲加入之群組編號 (ID)：\n\n";
         result.data.slice(0, 10).forEach(g => {
             promptText += `[ ID: ${g.id} ] ${g.group_name} (${g.vendor_name})\n`;
         });
@@ -440,15 +431,15 @@ async function addToExistingGroup() {
         });
         
         if (addRes.ok) {
-            alert('已成功將工單加入指定群組！');
+            alert('已成功將工單加入指定群組。');
             document.querySelectorAll('.ticket-cb').forEach(cb => cb.checked = false);
             updateSelectedCount();
-        } else { alert('加入失敗'); }
-    } catch(e) { alert('連線失敗，請檢查網路。'); }
+        } else { alert('加入失敗，請重試。'); }
+    } catch(e) { alert('連線異常，請檢查網路狀態。'); }
 }
 
 async function deleteTicket(ticketNo) {
-    if (!confirm(`【系統警告】確定要永久刪除工單 ${ticketNo} 嗎？\n\n刪除後將無法復原，且該工單關聯的「廠商報價紀錄」與「簽核紀錄」皆會被一併清除！`)) {
+    if (!confirm(`【系統警告】確定要永久刪除工單 ${ticketNo} 嗎？\n\n刪除後將無法復原，且該工單關聯之「廠商報價紀錄」與「簽核紀錄」皆會被一併清除。`)) {
         return;
     }
 
@@ -462,12 +453,46 @@ async function deleteTicket(ticketNo) {
         
         if (response.ok && result.status === 'success') {
             alert('工單已成功刪除。');
-            fetchTickets(); // 重新載入列表資料，畫面會自動更新
+            fetchTickets();
         } else {
             alert('刪除失敗：' + (result.error || '未知錯誤'));
         }
     } catch(e) {
-        alert('連線異常，請檢查網路。');
+        alert('連線異常，請檢查網路狀態。');
+    }
+}
+
+async function generateRequesterLink() {
+    const applicantName = prompt('請輸入要建立專屬入口的「VIP申請人/單位名稱」：\n(系統將鎖定此名稱撈取對應紀錄)');
+    if (!applicantName || applicantName.trim() === '') return;
+
+    try {
+        const response = await fetch('/admin/public/index.php/api/requester/generate_link', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ applicant_name: applicantName.trim() })
+        });
+        const result = await response.json();
+        
+        if (response.ok && result.status === 'success') {
+            const copyText = `您好，這是您的專屬派車服務大廳網址：\n${result.url}\n\n您隨時可在此查詢派車進度，或快速送出新需求。`;
+            
+            if (navigator.clipboard && window.isSecureContext) {
+                // 【修復關鍵】：加上 try-catch，如果瀏覽器阻擋自動複製，就安全降級為手動複製
+                try {
+                    await navigator.clipboard.writeText(copyText);
+                    alert(`網址已產生並複製完成！\n您可直接貼上並發送給【${applicantName}】。`);
+                } catch (clipboardErr) {
+                    prompt(`網址已產生完成。請手動複製並發送給【${applicantName}】：`, copyText);
+                }
+            } else {
+                prompt(`網址已產生完成。請手動複製並發送給【${applicantName}】：`, copyText);
+            }
+            
+        } else { 
+            alert('產生失敗：' + result.error); 
+        }
+    } catch(e) { 
+        alert('系統發生異常：' + e.message); 
     }
 }
 </script>

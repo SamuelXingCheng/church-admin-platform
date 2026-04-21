@@ -44,7 +44,7 @@ class Ticket
 
             $db->commit();
             return $ticketNo;
-        } catch (PDOException $e) {
+        } catch (Exception $e) {
             $db->rollBack();
             throw new Exception("Failed to create ticket: " . $e->getMessage());
         }
@@ -239,9 +239,7 @@ class Ticket
         $stmtUp = $db->prepare("UPDATE ticket_details SET driver_name = ?, driver_phone = ?, license_plate = ? WHERE ticket_id = ?");
         return $stmtUp->execute([$driverName, $driverPhone, $licensePlate, $ticketId]);
     }
-    /**
-     * 刪除整筆工單及其關聯資料
-     */
+
     public static function delete(string $ticketNo): bool
     {
         $db = Database::getConnection();
@@ -253,21 +251,72 @@ class Ticket
 
         try {
             $db->beginTransaction();
-            
-            // 依序刪除關聯資料表 (避免外鍵約束報錯)
             $db->prepare("DELETE FROM dispatch_group_tickets WHERE ticket_no = ?")->execute([$ticketNo]);
             $db->prepare("DELETE FROM quotes WHERE ticket_id = ?")->execute([$ticketId]);
             $db->prepare("DELETE FROM approvals WHERE ticket_id = ?")->execute([$ticketId]);
             $db->prepare("DELETE FROM ticket_details WHERE ticket_id = ?")->execute([$ticketId]);
-            
-            // 最後刪除主表
             $db->prepare("DELETE FROM tickets WHERE id = ?")->execute([$ticketId]);
-            
             $db->commit();
             return true;
         } catch (Exception $e) {
             $db->rollBack();
             throw new Exception("刪除失敗：" . $e->getMessage());
         }
+    }
+
+    /**
+     * 透過申請人姓名撈取該人員的所有工單 (包含司機資訊與簽核憑證)
+     */
+    public static function getByApplicant(string $applicantName): array
+    {
+        $db = Database::getConnection();
+        $stmt = $db->prepare("
+            SELECT t.id, t.ticket_no, t.type, t.sub_category, t.status, t.applicant_name, t.created_at, 
+                   td.project_name, td.start_date, td.end_date, td.pax, td.bus_count, td.bus_captain, td.remarks, td.itinerary_json,
+                   td.driver_name, td.driver_phone, td.license_plate,
+                   (SELECT vendor_name_manual FROM quotes WHERE ticket_id = t.id ORDER BY is_selected DESC, id DESC LIMIT 1) as vendor_name,
+                   (SELECT token FROM approvals WHERE ticket_id = t.id ORDER BY id DESC LIMIT 1) as approval_token
+            FROM tickets t
+            LEFT JOIN ticket_details td ON t.id = td.ticket_id
+            WHERE t.applicant_name = ?
+            ORDER BY td.start_date DESC
+        ");
+        $stmt->execute([$applicantName]);
+        $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($results as &$row) {
+            $row['details'] = [
+                'project_name' => $row['project_name'],
+                'start_date'   => $row['start_date'],
+                'end_date'     => $row['end_date'],
+                'pax'          => $row['pax'],
+                'bus_count'    => $row['bus_count'],
+                'bus_captain'  => $row['bus_captain'],
+                'remarks'      => $row['remarks'],
+                'driver_name'  => $row['driver_name'],
+                'driver_phone' => $row['driver_phone'],
+                'license_plate'=> $row['license_plate'],
+                'itinerary'    => !empty($row['itinerary_json']) ? json_decode($row['itinerary_json'], true) : []
+            ];
+            // 保留 approval_token 在外層方便前端讀取
+            unset($row['project_name'], $row['start_date'], $row['end_date'], $row['pax'], $row['bus_count'], $row['bus_captain'], $row['remarks'], $row['itinerary_json'], $row['driver_name'], $row['driver_phone'], $row['license_plate']);
+        }
+        return $results;
+    }
+
+    /**
+     * 取得所有不重複的申請人列表與統計資訊
+     */
+    public static function getUniqueApplicants(): array
+    {
+        $db = Database::getConnection();
+        $stmt = $db->query("
+            SELECT applicant_name, COUNT(*) as ticket_count, MAX(created_at) as last_ticket_date
+            FROM tickets
+            WHERE applicant_name IS NOT NULL AND TRIM(applicant_name) != ''
+            GROUP BY applicant_name
+            ORDER BY last_ticket_date DESC
+        ");
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 }
