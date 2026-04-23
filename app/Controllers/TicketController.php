@@ -455,4 +455,79 @@ class TicketController
         echo json_encode(['status' => 'success', 'data' => $applicants]);
     }
 
+    /**
+     * API: 取得大樓營運概況 (軌道 C & D)
+     */
+    public function getFacilityOverview(): void {
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            require_once BASE_PATH . '/app/Models/Contract.php';
+            
+            $repairs = Ticket::getBuildingRepairs();
+            $contracts = Contract::getAll();
+            
+            echo json_encode([
+                'status' => 'success',
+                'data' => [
+                    'repairs' => $repairs,
+                    'contracts' => $contracts
+                ]
+            ]);
+        } catch (Exception $e) {
+            http_response_code(500);
+            echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * API: 接收公開報修申請
+     */
+    public function submitPublicRepair(): void {
+        header('Content-Type: application/json; charset=utf-8');
+        $input = json_decode(file_get_contents('php://input'), true);
+        
+        try {
+            // 【修正重點】：將 'building_repair' 改為系統原本就支援的 'repair'
+            $ticketNo = Ticket::create('repair', 'internal_building', $input['reporter'], [
+                'project_name' => "[公開報修] " . $input['location'],
+                'remarks' => "問題描述：" . $input['description']
+            ]);
+            echo json_encode(['status' => 'success', 'ticket_no' => $ticketNo]);
+        } catch (Exception $e) {
+            http_response_code(500); 
+            echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * API: 新增維修工作日誌並更新狀態為處理中
+     */
+    public function addWorkLog(): void {
+        header('Content-Type: application/json; charset=utf-8');
+        $input = json_decode(file_get_contents('php://input'), true);
+        $db = Database::getConnection();
+        
+        try {
+            $db->beginTransaction();
+            // 1. 查出 ticket_id
+            $stmt = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
+            $stmt->execute([$input['ticket_no']]);
+            $tid = $stmt->fetchColumn();
+
+            // 2. 寫入日誌表
+            $stmtLog = $db->prepare("INSERT INTO maintenance_logs (ticket_id, staff_name, content) VALUES (?, ?, ?)");
+            $stmtLog->execute([$tid, $input['staff_name'], $input['content']]);
+
+            // 3. 【核心更新】自動更新工單狀態為 'processing'
+            $stmtUpdate = $db->prepare("UPDATE tickets SET status = 'processing' WHERE id = ?");
+            $stmtUpdate->execute([$tid]);
+
+            $db->commit();
+            echo json_encode(['status' => 'success']);
+        } catch (Exception $e) {
+            $db->rollBack();
+            http_response_code(500); echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
+
 }

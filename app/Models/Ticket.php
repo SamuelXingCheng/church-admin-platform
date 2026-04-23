@@ -319,4 +319,22 @@ class Ticket
         ");
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
+
+    /**
+     * 專門抓取大樓內部修繕 (Track C) 的工單
+     */
+    public static function getBuildingRepairs(): array {
+        $db = Database::getConnection();
+        $stmt = $db->prepare("
+            SELECT t.ticket_no, t.status, t.applicant_name, t.created_at, 
+                   td.project_name, 
+                   (SELECT vendor_name_manual FROM quotes WHERE ticket_id = t.id AND is_selected = 1 LIMIT 1) as vendor_name
+            FROM tickets t
+            JOIN ticket_details td ON t.id = td.ticket_id
+            WHERE t.type = 'building_repair' OR t.sub_category = 'internal_building'
+            ORDER BY t.id DESC
+        ");
+        $stmt->execute();
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
 }

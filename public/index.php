@@ -11,26 +11,58 @@ ini_set('display_errors', '1');
 define('BASE_PATH', dirname(__DIR__));
 
 try {
+    session_start(); // 啟動 Session 機制
+
     require_once BASE_PATH . '/app/Services/EnvLoader.php';
     EnvLoader::load(BASE_PATH . '/.env');
     require_once BASE_PATH . '/config/database.php';
 
-    // 1. 取得原始 URI 路徑
     $requestUri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-    
-    // 2. 定義基礎路徑
     $basePath = '/admin/public'; 
-    
-    // 3. 核心修正：逐步過濾路由字串
     $route = str_replace($basePath, '', $requestUri);
     $route = str_replace('/index.php', '', $route);
-    
-    if ($route === '' || $route === '/') {
-        $route = '/';
+    if ($route === '' || $route === '/') { $route = '/'; }
+
+    // --- 登入驗證 API 邏輯 ---
+    if ($route === '/api/login') {
+        header('Content-Type: application/json; charset=utf-8');
+        $input = json_decode(file_get_contents('php://input'), true);
+        $db = Database::getConnection();
+        $stmt = $db->prepare("SELECT * FROM users WHERE username = ?");
+        $stmt->execute([$input['username'] ?? '']);
+        $user = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($user && password_verify($input['password'] ?? '', $user['password'])) {
+            $_SESSION['user_id'] = $user['id'];
+            $_SESSION['user_role'] = $user['role'];
+            $_SESSION['user_name'] = $user['name'];
+            echo json_encode(['status' => 'success']);
+        } else {
+            http_response_code(401); echo json_encode(['error' => '登入失敗']);
+        }
+        exit;
     }
 
-    // 4. 路由分發
+    if ($route === '/logout') {
+        session_destroy();
+        header('Location: /admin/public/index.php/login');
+        exit;
+    }
+
+    // --- 全域權限防護牆 ---
+    // 定義不需要登入也能看的公開路由 (如：登入頁、公開報修頁、廠商單一入口、VIP簽核頁)
+    $publicRoutes = ['/login', '/api/login', '/public/repair', '/api/public/repair/submit', '/vendor', '/api/vendor/list', '/api/vendor/update_driver', '/approve', '/api/approval/get', '/api/approval/sign'];
+    
+    // 如果路徑不在公開名單內，且沒有 $_SESSION['user_id']，強制跳轉登入頁
+    if (!in_array($route, $publicRoutes) && empty($_SESSION['user_id'])) {
+        header('Location: /admin/public/index.php/login');
+        exit;
+    }
+
     switch ($route) {
+        case '/login':
+            require_once BASE_PATH . '/views/login.php'; break;
+            
         // --- [新增] 實體網頁：廠商群組派車回填入口 ---
         case '/vendor': 
             require_once BASE_PATH . '/views/vendor_portal.php';
@@ -205,6 +237,23 @@ try {
             $controller = new RepairController();
             $controller->submit();
             break;
+
+        // --- 軌道 C & D：大樓營運管理實體頁面 ---
+        case '/admin/facility':
+            require_once BASE_PATH . '/views/admin/facility.php'; break;
+        case '/public/repair':
+            require_once BASE_PATH . '/views/public_repair.php'; break;
+
+        // --- 軌道 C & D：大樓營運 API 接口 ---
+        case '/api/facility/overview':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->getFacilityOverview(); break;
+        case '/api/public/repair/submit':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->submitPublicRepair(); break;
+        case '/api/facility/add_log':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->addWorkLog(); break;
 
         // 測試頁面
         case '/test':
