@@ -131,10 +131,16 @@ class TicketController
         $input = json_decode(file_get_contents('php://input'), true);
         $ticketNo = $input['ticket_no'] ?? '';
         $status = $input['status'] ?? '';
+        
+        // 【新增】：接收前端傳來的使用者名稱 (若無則預設為系統管理員)
+        $processedBy = $input['processed_by'] ?? '系統管理員';
 
         try {
             if (empty($ticketNo) || empty($status)) throw new Exception("缺少必要參數");
-            Ticket::updateStatus($ticketNo, $status);
+            
+            // 呼叫 Ticket 模型的靜態方法，傳入第三個參數 (處理人)
+            Ticket::updateStatus($ticketNo, $status, $processedBy);
+            
             echo json_encode(['status' => 'success']);
         } catch (Exception $e) {
             http_response_code(500);
@@ -480,20 +486,34 @@ class TicketController
     }
 
     /**
-     * API: 接收公開報修申請
+     * API: 接收報修申請 (支援手動指派廠商)
      */
     public function submitPublicRepair(): void {
         header('Content-Type: application/json; charset=utf-8');
         $input = json_decode(file_get_contents('php://input'), true);
         
         try {
-            // 【修正重點】：將 'building_repair' 改為系統原本就支援的 'repair'
+            // 1. 建立基礎工單 (呼叫 Ticket::create，它內部已經有安全的資料庫寫入機制)
             $ticketNo = Ticket::create('repair', 'internal_building', $input['reporter'], [
-                'project_name' => "[公開報修] " . $input['location'],
+                'project_name' => $input['location'],
                 'remarks' => "問題描述：" . $input['description']
             ]);
+
+            // 2. 取得資料庫連線，為這筆新工單補上「廠商資料」
+            $db = Database::getConnection();
+            $stmt = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
+            $stmt->execute([$ticketNo]);
+            $tid = $stmt->fetchColumn();
+
+            if ($tid) {
+                $vendorName = $input['manual_vendor'] ?? '內部維修';
+                $stmtQuote = $db->prepare("INSERT INTO quotes (ticket_id, vendor_name_manual, amount, is_selected) VALUES (?, ?, 0, 1)");
+                $stmtQuote->execute([$tid, $vendorName]);
+            }
+
             echo json_encode(['status' => 'success', 'ticket_no' => $ticketNo]);
         } catch (Exception $e) {
+            // 如果發生錯誤，將錯誤訊息回傳給前端
             http_response_code(500); 
             echo json_encode(['error' => $e->getMessage()]);
         }
@@ -527,6 +547,46 @@ class TicketController
         } catch (Exception $e) {
             $db->rollBack();
             http_response_code(500); echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * API: 更新大樓修繕細節
+     */
+    public function updateFacilityDetail(): void {
+        header('Content-Type: application/json; charset=utf-8');
+        $db = Database::getConnection();
+        
+        try {
+            $ticketNo = $_POST['ticket_no'] ?? '';
+            $vendorName = $_POST['vendor_name'] ?? '';
+            $amount = empty($_POST['amount']) ? 0 : (float)$_POST['amount'];
+            $repairDate = !empty($_POST['repair_date']) ? $_POST['repair_date'] : null;
+            
+            $db->beginTransaction();
+            
+            // 1. 取得 Ticket ID
+            $stmt = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
+            $stmt->execute([$ticketNo]);
+            $tid = $stmt->fetchColumn();
+
+            // 2. 更新日期 (這是關鍵)
+            // 如果日期不為空，就更新它；如果為空，可以選擇清空或保持原樣
+            $stmtDate = $db->prepare("UPDATE ticket_details SET start_date = ? WHERE ticket_id = ?");
+            $stmtDate->execute([$repairDate, $tid]);
+
+            // 3. 更新廠商與金額
+            $stmtQuote = $db->prepare("INSERT INTO quotes (ticket_id, vendor_name_manual, amount, is_selected) 
+                                       VALUES (?, ?, ?, 1) 
+                                       ON DUPLICATE KEY UPDATE vendor_name_manual = VALUES(vendor_name_manual), amount = VALUES(amount)");
+            $stmtQuote->execute([$tid, $vendorName, $amount]);
+
+            $db->commit();
+            echo json_encode(['status' => 'success']);
+        } catch (Exception $e) {
+            $db->rollBack();
+            http_response_code(500); 
+            echo json_encode(['error' => $e->getMessage()]);
         }
     }
 

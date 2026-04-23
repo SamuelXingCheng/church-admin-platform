@@ -172,11 +172,38 @@ class Ticket
         return $stmtUp->execute([json_encode($newItinerary, JSON_UNESCAPED_UNICODE), $ticketId]);
     }
 
-    public static function updateStatus(string $ticketNo, string $status): bool
+    public static function updateStatus(string $ticketNo, string $status, string $processedBy = '系統管理員'): bool
     {
         $db = Database::getConnection();
-        $stmt = $db->prepare("UPDATE tickets SET status = ? WHERE ticket_no = ?");
-        return $stmt->execute([$status, $ticketNo]);
+        
+        try {
+            $db->beginTransaction();
+
+            // 1. 更新工單狀態
+            $stmt = $db->prepare("UPDATE tickets SET status = ? WHERE ticket_no = ?");
+            $stmt->execute([$status, $ticketNo]);
+
+            // 2. 如果是結案 (closed)，自動寫入維修日誌
+            if ($status === 'closed') {
+                $stmtId = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
+                $stmtId->execute([$ticketNo]);
+                $tid = $stmtId->fetchColumn();
+
+                if ($tid) {
+                    $stmtLog = $db->prepare("INSERT INTO maintenance_logs (ticket_id, staff_name, content) VALUES (?, ?, ?)");
+                    // 寫入日誌，標記由誰完工結案
+                    $stmtLog->execute([$tid, $processedBy, "【完工結案】此案件已確認維修完成。"]);
+                }
+            }
+
+            $db->commit();
+            return true;
+        } catch (Exception $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw new Exception("狀態更新失敗：" . $e->getMessage());
+        }
     }
 
     public static function getProjectNames(): array
@@ -328,10 +355,13 @@ class Ticket
         $stmt = $db->prepare("
             SELECT t.ticket_no, t.status, t.applicant_name, t.created_at, 
                    td.project_name, 
-                   (SELECT vendor_name_manual FROM quotes WHERE ticket_id = t.id AND is_selected = 1 LIMIT 1) as vendor_name
+                   td.start_date,  /* 【新增】：將預計修繕日期抓出來 */
+                   (SELECT vendor_name_manual FROM quotes WHERE ticket_id = t.id AND is_selected = 1 LIMIT 1) as vendor_name,
+                   (SELECT amount FROM quotes WHERE ticket_id = t.id AND is_selected = 1 LIMIT 1) as amount /* 【新增】：將報價總金額抓出來 */
             FROM tickets t
             JOIN ticket_details td ON t.id = td.ticket_id
-            WHERE t.type = 'building_repair' OR t.sub_category = 'internal_building'
+            /* 【修正】：加入 'repair' 類型，相容我們稍早修正的公開報修單類型 */
+            WHERE t.type IN ('repair', 'building_repair') OR t.sub_category = 'internal_building'
             ORDER BY t.id DESC
         ");
         $stmt->execute();

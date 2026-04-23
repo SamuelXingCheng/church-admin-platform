@@ -62,7 +62,7 @@ try {
     switch ($route) {
         case '/login':
             require_once BASE_PATH . '/views/login.php'; break;
-            
+
         // --- [新增] 實體網頁：廠商群組派車回填入口 ---
         case '/vendor': 
             require_once BASE_PATH . '/views/vendor_portal.php';
@@ -254,7 +254,17 @@ try {
         case '/api/facility/add_log':
             require_once BASE_PATH . '/app/Controllers/TicketController.php';
             (new TicketController())->addWorkLog(); break;
-
+        
+        // --- 深度編輯與簽核 API ---
+        case '/api/facility/update_detail':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->updateFacilityDetail(); break;
+        case '/api/facility/upload_quote':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->uploadFacilityQuote(); break;
+        case '/facility/approve': // 給主管用的螢幕簽名頁面
+            require_once BASE_PATH . '/views/admin/facility_approval_sign.php'; break;
+            
         // 測試頁面
         case '/test':
             require_once BASE_PATH . '/views/test.php';
