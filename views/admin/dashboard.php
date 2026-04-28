@@ -124,14 +124,25 @@ $ssoUrl = "https://churchintaichung.org/booking/sso.php?u=" . urlencode($b64User
         </a>
 
         <a href="/admin/public/index.php/facility" class="card card-facility">
-            <span class="card-category">Facility Management</span>
-            <h2 class="card-title">復興大樓修繕管理系統</h2>
-            <p class="card-desc">監控大樓修繕進度、定期保養排程與維修日誌管理。</p>
+            <span class="card-category">Maintenance & Procurement</span>
+            <h2 class="card-title">修繕採購管理系統</h2>
+            <p class="card-desc">監控大樓修繕進度、採購申請、定期保養與維修日誌。</p>
             <div class="card-footer">
                 <span class="enter-link">進入模組 ➔</span>
-                <span id="facility-count" class="status-tag">正在讀取...</span>
+                <span id="facility-count" class="status-tag">ACTIVE</span>
             </div>
         </a>
+
+        <a href="/admin/public/index.php/assets" class="card card-booking" style="border-top-color: #4a5568;">
+            <span class="card-category">Asset Inventory</span>
+            <h2 class="card-title">資產與消耗品管理</h2>
+            <p class="card-desc">列管冷氣、飲水機等固定產業清冊，以及日常消耗品庫存紀錄。</p>
+            <div class="card-footer">
+                <span class="enter-link">進入管理 ➔</span>
+                <span class="status-tag">庫存監控中</span>
+            </div>
+        </a>
+    </div>
 
         <a href="<?= $ssoUrl ?>" target="_blank" class="card card-booking">
             <span class="card-category">Space Allocation</span>

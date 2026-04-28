@@ -8,7 +8,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>復興大樓修繕管理系統</title>
+    <title>修繕採購管理系統</title>
     <script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js'></script>
     <style>
         :root { --primary-navy: #2c3e50; --secondary-grey: #4a5568; --light-bg: #f4f6f8; --border-color: #e2e8f0; --success-green: #38a169; --warning-orange: #dd6b20; --info-blue: #2b6cb0; --purple: #805ad5;}
@@ -35,7 +35,6 @@ $userName = $_SESSION['user_name'] ?? '同工';
         .list-tools { display: flex; justify-content: flex-end; margin-bottom: 10px; }
         .list-filter-select { padding: 6px 12px; border-radius: 4px; border: 1px solid var(--border-color); font-size: 13px; color: var(--primary-navy); font-weight: bold; background: #fff; }
         
-        /* 【核心修復 1】將通用表格樣式嚴格限制在清單區塊內，絕對不能污染到 FullCalendar */
         #list-view table, #contract-view table { width: 100%; border-collapse: collapse; margin-top: 5px; }
         #list-view th, #contract-view th, #list-view td, #contract-view td { padding: 12px; text-align: left; border-bottom: 1px solid var(--border-color); font-size: 14px; vertical-align: middle; }
         #list-view th, #contract-view th { background: #f8fafc; color: var(--secondary-grey); }
@@ -66,7 +65,6 @@ $userName = $_SESSION['user_name'] ?? '同工';
         .filter-pill.active.pill-contract { background: var(--warning-orange); color: #fff; border-color: var(--warning-orange); }
 
         @media (max-width: 768px) {
-            /* 列表折疊設計 (確保只限於清單內，不污染日曆) */
             #list-view table, #list-view thead, #list-view tbody, #list-view th, #list-view td, #list-view tr,
             #contract-view table, #contract-view thead, #contract-view tbody, #contract-view th, #contract-view td, #contract-view tr { display: block; }
             #list-view thead tr, #contract-view thead tr { display: none; }
@@ -90,7 +88,6 @@ $userName = $_SESSION['user_name'] ?? '同工';
             .btn-further, .btn-edit { margin-top: 8px; }
             .form-row { flex-direction: column; gap: 0; }
 
-            /* 行事曆手機版安全排版 */
             .fc-header-toolbar { flex-direction: column !important; gap: 15px; margin-bottom: 1.5em !important; }
             .fc-toolbar-chunk { display: flex; justify-content: center; flex-wrap: wrap; width: 100%; gap: 5px; align-items: center; }
             .fc-header-toolbar .fc-toolbar-chunk:nth-child(1) { order: 2; } 
@@ -109,18 +106,27 @@ $userName = $_SESSION['user_name'] ?? '同工';
 <div class="modal" id="repairModal">
     <div class="modal-content">
         <div class="modal-header">
-            <span>發起修繕需求</span>
+            <span>發起需求申請</span>
             <button onclick="closeModal('repairModal')" style="border:none; background:none; font-size:20px; cursor:pointer;">&times;</button>
         </div>
         <form id="newRepairForm">
             <div class="form-group">
-                <label>修繕項目名稱</label>
-                <input type="text" id="mProjectName" placeholder="例如：4F 電梯門異音維修" required>
+                <label>需求類別</label>
+                <select id="mCategory" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; font-weight: bold; color: var(--primary-navy);">
+                    <option value="[修繕]">🔧 設備修繕</option>
+                    <option value="[採購]">🛒 設備採購</option>
+                    <option value="[耗材]">📦 消耗品領用與進貨</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>項目名稱</label>
+                <input type="text" id="mProjectName" placeholder="例如：4F 冷氣維修 / 購買A4紙" required>
             </div>
             <div class="form-group" style="<?= $userRole === 'staff' ? 'display:none;' : '' ?>">
                 <label>負責單位/廠商</label>
                 <select id="mVendorSelect" onchange="toggleManualInput(this.value, 'mManualVendor')">
-                    <option value="內部維修" selected>內部維修</option>
+                    <option value="內部維修" selected>內部處理</option>
                     <option value="外部廠商">外部廠商</option>
                     <option value="manual">自行輸入名稱...</option>
                 </select>
@@ -131,8 +137,8 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 <input type="text" id="mApplicant" value="<?= $userName ?>" readonly style="background:#f8fafc;">
             </div>
             <div class="form-group">
-                <label>問題備註</label>
-                <textarea id="mRemarks" rows="3"></textarea>
+                <label>問題或規格備註</label>
+                <textarea id="mRemarks" rows="3" placeholder="請填寫詳細規格或數量需求..."></textarea>
             </div>
             <div style="display:flex; gap:10px; margin-top:20px;">
                 <button type="button" class="btn btn-outline" style="flex:1;" onclick="closeModal('repairModal')">取消</button>
@@ -151,13 +157,13 @@ $userName = $_SESSION['user_name'] ?? '同工';
         <form id="editDetailForm">
             <input type="hidden" id="eTicketNo">
             <div class="form-group">
-                <label>修繕項目名稱</label>
+                <label>項目名稱</label>
                 <input type="text" id="eProjectName" readonly style="background:#f8fafc; color:#718096;">
             </div>
             <div class="form-group admin-only">
                 <label>變更負責廠商/單位</label>
                 <select id="eVendorSelect" onchange="toggleManualInput(this.value, 'eManualVendor')">
-                    <option value="內部維修">內部維修</option>
+                    <option value="內部維修">內部處理</option>
                     <option value="外部廠商">外部廠商</option>
                     <option value="manual">自行輸入名稱...</option>
                 </select>
@@ -165,7 +171,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
             </div>
             <div class="form-row">
                 <div class="form-group" style="flex:1;">
-                    <label>預計修繕日期</label>
+                    <label>預計處理日期</label>
                     <input type="date" id="eRepairDate">
                 </div>
                 <div class="form-group" style="flex:1;">
@@ -174,7 +180,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 </div>
             </div>
             <div class="form-group admin-only">
-                <label>上傳報價單附件 (選填)</label>
+                <label>上傳報價單或收據附件 (選填)</label>
                 <input type="file" id="eQuoteFile" accept="image/*,.pdf" style="padding: 8px;">
             </div>
             <hr style="border:0; border-top:1px dashed #cbd5e0; margin:20px 0;">
@@ -187,19 +193,19 @@ $userName = $_SESSION['user_name'] ?? '同工';
 </div>
 
 <div class="header">
-    <h1>復興大樓修繕管理系統</h1>
+    <h1>大樓修繕與採購管理系統</h1>
     <div style="display: flex; gap: 8px; align-items: center;">
         <span style="font-size: 14px; font-weight: bold; color: var(--info-blue);">您好，<?= $userName ?></span>
         <a href="/admin/public/index.php/dashboard" class="btn btn-outline" style="text-decoration:none; color:var(--primary-navy); border-color:var(--primary-navy);">[ 回總部 ]</a>
         
         <button class="btn btn-outline admin-only" onclick="copyPublicLink()">[ 公開連結 ]</button>
-        <button class="btn btn-primary" onclick="openRepairModal()">[ + 發起報修 ]</button>
+        <button class="btn btn-primary" onclick="openRepairModal()">[ + 發起需求 ]</button>
         <a href="/admin/public/index.php/logout" class="btn btn-danger" style="text-decoration:none;">[ 登出 ]</a>
     </div>
 </div>
 
 <div class="tabs">
-    <div class="tab-item active" onclick="switchTab(event, 'list-view')">修繕進度</div>
+    <div class="tab-item active" onclick="switchTab(event, 'list-view')">處理進度</div>
     <div class="tab-item" onclick="switchTab(event, 'contract-view')">定期保養</div>
     <div class="tab-item" onclick="switchTab(event, 'calendar-view')">行事曆</div>
 </div>
@@ -208,15 +214,15 @@ $userName = $_SESSION['user_name'] ?? '同工';
     <div id="list-view" class="pane active">
         <div class="list-tools">
             <select id="repairListFilter" class="list-filter-select" onchange="applyListFilter()">
-                <option value="all">顯示全部修繕項目</option>
+                <option value="all">顯示全部項目</option>
                 <option value="internal">只顯示內部處理</option>
-                <option value="outsourced">只顯示委外處理</option>
+                <option value="outsourced">只顯示委外與採購</option>
             </select>
         </div>
         <table>
             <thead>
                 <tr>
-                    <th>維修項目</th>
+                    <th>項目名稱</th>
                     <th>負責廠商</th>
                     <th>費用</th>
                     <th>目前狀態</th>
@@ -247,7 +253,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
         <div class="filter-wrapper" id="calendar-filters">
             <button class="filter-pill <?= $userRole === 'admin' ? 'active' : '' ?>" data-id="all">全部顯示</button>
             <button class="filter-pill pill-internal <?= $userRole === 'staff' ? 'active' : '' ?>" data-id="internal">內部處理</button>
-            <button class="filter-pill pill-outsourced" data-id="outsourced">委外處理</button>
+            <button class="filter-pill pill-outsourced" data-id="outsourced">委外/採購</button>
             <button class="filter-pill pill-contract" data-id="contract">定期保養</button>
         </div>
         <div id='calendar'></div>
@@ -258,7 +264,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
     const userRole = '<?= $userRole ?>';
     const userName = '<?= $userName ?>';
     let calendar;
-    let isCalendarRendered = false; // 追蹤行事曆是否已渲染過
+    let isCalendarRendered = false; 
     let allRepairs = [];
     let calendarEventsData = []; 
 
@@ -276,7 +282,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 applyListFilter();
                 renderContracts(result.data.contracts);
                 buildCalendarEvents(result.data);
-                initCalendar(); // 預先初始化，但先不 render
+                initCalendar(); 
             }
         } catch (e) { console.error('載入失敗:', e); }
     }
@@ -321,10 +327,20 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 `;
             }
 
+            // 針對包含 [採購] 標籤的名稱進行顏色凸顯
+            let displayProjectName = t.project_name;
+            if (displayProjectName.includes('[採購]')) {
+                displayProjectName = displayProjectName.replace('[採購]', '<span style="color:#dd6b20;">[採購]</span>');
+            } else if (displayProjectName.includes('[耗材]')) {
+                displayProjectName = displayProjectName.replace('[耗材]', '<span style="color:#805ad5;">[耗材]</span>');
+            } else if (displayProjectName.includes('[修繕]')) {
+                displayProjectName = displayProjectName.replace('[修繕]', '<span style="color:#2b6cb0;">[修繕]</span>');
+            }
+
             return `
             <tr class="repair-row" onclick="toggleMobileRow(this)">
-                <td data-label="維修項目">
-                    <strong>${t.project_name}</strong> ${hintText}
+                <td data-label="項目名稱">
+                    <strong>${displayProjectName}</strong> ${hintText}
                     <span class="toggle-icon">▼</span>
                 </td>
                 <td data-label="負責廠商">${t.vendor_name || '內部處理'}</td>
@@ -352,7 +368,6 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 ? '<span class="badge" style="background:#f6e05e; color:#744210;">委外廠商</span>'
                 : '<span class="badge" style="background:#e2e8f0; color:#4a5568;">內部同工</span>';
 
-            // 判斷是否過期
             const isOverdue = new Date(c.next_due_date) < new Date();
             const dateColor = isOverdue ? 'color:#e53e3e; font-weight:bold;' : 'color:var(--primary-navy);';
 
@@ -368,7 +383,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 <td data-label="管理操作">
                     ${(userRole === 'admin' || !isExternal) ? 
                         `<button class="btn btn-processed" onclick="event.stopPropagation(); completeMaintenance(${c.id})">確認完工</button>` : 
-                        `<span style="color:#a0aec0;">等待廠商回報</span>`
+                        `<span style="color:#a0aec0;">等待回報</span>`
                     }
                     ${userRole === 'admin' ? `<button class="btn btn-outline" style="margin-left:5px;" onclick="event.stopPropagation(); editSchedule(${c.id})">設定</button>` : ''}
                 </td>
@@ -382,20 +397,14 @@ $userName = $_SESSION['user_name'] ?? '同工';
         return map[f] || f;
     }
 
-    // 點擊「確認完工」的動作
     async function completeMaintenance(id) {
         if(!confirm('確認此週期的保養工作已按表完成嗎？系統將自動產生下一個週期的日期。')) return;
-        
         try {
             const res = await fetch('/admin/public/index.php/api/maintenance/complete', {
-                method: 'POST',
-                headers: {'Content-Type':'application/json'},
+                method: 'POST', headers: {'Content-Type':'application/json'},
                 body: JSON.stringify({ id: id, staff_name: userName })
             });
-            if (res.ok) {
-                alert('紀錄成功！已自動更新下次執行日。');
-                fetchData(); // 重新整理資料
-            }
+            if (res.ok) { alert('紀錄成功！已自動更新下次執行日。'); fetchData(); }
         } catch(e) { alert('連線異常'); }
     }
 
@@ -448,7 +457,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
     function generateApprovalLink() {
         const ticketNo = document.getElementById('eTicketNo').value;
         const approveUrl = window.location.origin + "/admin/public/index.php/facility/approve?t=" + ticketNo;
-        navigator.clipboard.writeText(`您好，復興大樓修繕申請需請您簽核：\n${approveUrl}`)
+        navigator.clipboard.writeText(`您好，復興大樓需求單需請您簽核：\n${approveUrl}`)
             .then(() => alert("✅ 數位簽核連結已複製！"))
             .catch(() => prompt("請手動複製以下連結：", approveUrl));
     }
@@ -457,20 +466,27 @@ $userName = $_SESSION['user_name'] ?? '同工';
         e.preventDefault();
         const btn = e.target.querySelector('button[type="submit"]');
         btn.disabled = true; btn.innerText = '處理中...';
+        
+        // 【核心修改】：組合類別與項目名稱
+        const categoryPrefix = document.getElementById('mCategory').value;
+        const rawProjectName = document.getElementById('mProjectName').value;
+        const combinedProjectName = categoryPrefix + ' ' + rawProjectName;
+
         const vendorSelect = document.getElementById('mVendorSelect') ? document.getElementById('mVendorSelect').value : '內部維修';
         const vendorName = (vendorSelect === 'manual') ? document.getElementById('mManualVendor').value : vendorSelect;
+        
         try {
             const res = await fetch('/admin/public/index.php/api/public/repair/submit', {
                 method: 'POST', headers: {'Content-Type':'application/json'},
                 body: JSON.stringify({
-                    location: document.getElementById('mProjectName').value, 
+                    location: combinedProjectName, 
                     description: document.getElementById('mRemarks').value, 
                     reporter: document.getElementById('mApplicant').value,
                     manual_vendor: vendorName 
                 })
             });
             const result = await res.json();
-            if (res.ok && result.status === 'success') { alert('報修工單已成功發起！'); closeModal('repairModal'); fetchData(); } 
+            if (res.ok && result.status === 'success') { alert('需求單已成功發起！'); closeModal('repairModal'); fetchData(); } 
             else { alert('發起失敗：' + (result.error || '未知錯誤')); }
         } catch(e) { alert('系統連線異常'); }
         btn.disabled = false; btn.innerText = '確認發起';
@@ -526,7 +542,6 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 alert(msg);
             }
         });
-        // 核心修復 2: 建立物件但不立刻 render，留到切換頁籤時再畫
     }
     
     function buildCalendarEvents(data) {
@@ -535,7 +550,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
             let statusText = (t.status === 'processing') ? '處理中' : (t.status === 'closed' ? '已結案' : '待處理');
             let isInternal = (t.vendor_name === '內部維修' || !t.vendor_name || t.vendor_name === '');
             let eventColor = (t.status === 'closed') ? '#38a169' : (isInternal ? '#2b6cb0' : '#805ad5');
-            calendarEventsData.push({ title: "[報修] " + t.project_name, start: t.start_date || t.created_at.split(' ')[0], color: eventColor, extendedProps: { type: 'repair', vendor: t.vendor_name, applicant: t.applicant_name, statusText: statusText, isInternal: isInternal } });
+            calendarEventsData.push({ title: "[需求] " + t.project_name, start: t.start_date || t.created_at.split(' ')[0], color: eventColor, extendedProps: { type: 'repair', vendor: t.vendor_name, applicant: t.applicant_name, statusText: statusText, isInternal: isInternal } });
         });
         data.contracts.forEach(c => { calendarEventsData.push({ title: "[定檢] " + c.title, start: c.next_due_date, color: '#dd6b20', allDay: true, extendedProps: { type: 'contract', vendor: c.vendor_name, freq: c.frequency } }); });
     }
@@ -561,7 +576,6 @@ $userName = $_SESSION['user_name'] ?? '同工';
         event.currentTarget.classList.add('active');
         document.getElementById(paneId).classList.add('active');
         
-        // 【核心修復 2】確保切換到行事曆時，容器是可見的，此時才呼叫 render()
         if (paneId === 'calendar-view') {
             setTimeout(() => { 
                 if(calendar) {
@@ -579,7 +593,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
     
     function copyPublicLink() {
         navigator.clipboard.writeText(window.location.origin + "/admin/public/index.php/public/repair");
-        alert("公開報修網址已複製！");
+        alert("公開需求網址已複製！");
     }
 </script>
 

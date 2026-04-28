@@ -241,6 +241,32 @@ try {
         // --- 軌道 C & D：大樓營運管理實體頁面 ---
         case '/facility':
             require_once BASE_PATH . '/views/admin/facility.php'; break;
+        // 【新增】：資產與消耗品管理頁面
+        case '/assets':
+            require_once BASE_PATH . '/views/admin/assets.php'; break;
+
+        // --- 資產與消耗品 API ---
+        case '/api/assets/consumables':
+            require_once BASE_PATH . '/app/Controllers/AssetController.php';
+            (new AssetController())->getConsumables(); break;
+        case '/api/assets/consumables/update':
+            require_once BASE_PATH . '/app/Controllers/AssetController.php';
+            (new AssetController())->updateStock(); break;
+        case '/api/assets/consumables/create':
+            require_once BASE_PATH . '/app/Controllers/AssetController.php';
+            (new AssetController())->createConsumable(); break;
+
+        // --- 固定資產 API ---
+        case '/api/assets/building':
+            require_once BASE_PATH . '/app/Controllers/AssetController.php';
+            (new AssetController())->getAssets(); break;
+        case '/api/assets/building/create':
+            require_once BASE_PATH . '/app/Controllers/AssetController.php';
+            (new AssetController())->createAsset(); break;
+        case '/api/assets/building/delete':
+            require_once BASE_PATH . '/app/Controllers/AssetController.php';
+            (new AssetController())->deleteAsset(); break;
+            
         case '/public/repair':
             require_once BASE_PATH . '/views/public_repair.php'; break;
 
