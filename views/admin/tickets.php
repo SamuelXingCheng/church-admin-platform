@@ -72,13 +72,17 @@
         .btn-success:hover { background-color: #276749; }
         .btn-vip { background-color: #ed8936; border: none; }
         .btn-vip:hover { background-color: #dd6b20; }
+
+        .btn-outline { background: transparent; color: #2c3e50; border: 1px solid #2c3e50; padding: 8px 16px; border-radius: 4px; font-weight: 600; font-size: 14px; text-decoration: none; display: inline-block; transition: background 0.2s; }
+        .btn-outline:hover { background: #e2e8f0; }
     </style>
 </head>
 <body>
 
 <div class="header">
     <h1>遊覽車工單管理</h1>
-    <div class="header-actions">
+    <div class="header-actions" style="align-items: center;">
+        <a href="/admin/public/index.php/dashboard" class="btn-outline">[ 回總部 ]</a>
         <button onclick="exportFinance()" class="btn-primary btn-success">[ 匯出財務報表 ]</button>
         <a href="/admin/public/index.php/admin/requesters" class="btn-primary btn-vip">[ 管理 VIP 訂車人 ]</a>
         <a href="/admin/public/index.php/admin/ticket_groups" class="btn-primary btn-secondary">[ 工單群組管理 ]</a>

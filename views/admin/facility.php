@@ -190,9 +190,11 @@ $userName = $_SESSION['user_name'] ?? '同工';
     <h1>復興大樓修繕管理系統</h1>
     <div style="display: flex; gap: 8px; align-items: center;">
         <span style="font-size: 14px; font-weight: bold; color: var(--info-blue);">您好，<?= $userName ?></span>
+        <a href="/admin/public/index.php/dashboard" class="btn btn-outline" style="text-decoration:none; color:var(--primary-navy); border-color:var(--primary-navy);">[ 回總部 ]</a>
+        
         <button class="btn btn-outline admin-only" onclick="copyPublicLink()">[ 公開連結 ]</button>
         <button class="btn btn-primary" onclick="openRepairModal()">[ + 發起報修 ]</button>
-        <a href="/admin/public/index.php/logout" class="btn btn-danger">[ 登出 ]</a>
+        <a href="/admin/public/index.php/logout" class="btn btn-danger" style="text-decoration:none;">[ 登出 ]</a>
     </div>
 </div>
 
@@ -339,15 +341,62 @@ $userName = $_SESSION['user_name'] ?? '同工';
 
     function renderContracts(data) {
         const tbody = document.getElementById('contractList');
-        tbody.innerHTML = data.map(c => `
-            <tr>
-                <td data-label="任務名稱"><strong>${c.title}</strong></td>
-                <td data-label="執行頻率">${c.frequency}</td>
-                <td data-label="下次執行" style="color:#e53e3e; font-weight:bold;">${c.next_due_date}</td>
-                <td data-label="狀態"><span class="badge" style="background:#f0fff4; color:#38a169;">監控中</span></td>
-                ${userRole === 'admin' ? `<td data-label="管理"><button class="btn btn-outline">[ 設定 ]</button></td>` : ''}
+        if (!data || data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:30px; color:#a0aec0;">目前無定期保養項目</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = data.map(c => {
+            const isExternal = c.category === 'external';
+            const categoryBadge = isExternal 
+                ? '<span class="badge" style="background:#f6e05e; color:#744210;">委外廠商</span>'
+                : '<span class="badge" style="background:#e2e8f0; color:#4a5568;">內部同工</span>';
+
+            // 判斷是否過期
+            const isOverdue = new Date(c.next_due_date) < new Date();
+            const dateColor = isOverdue ? 'color:#e53e3e; font-weight:bold;' : 'color:var(--primary-navy);';
+
+            return `
+            <tr class="repair-row" onclick="toggleMobileRow(this)">
+                <td data-label="任務名稱">
+                    <strong>${c.title}</strong> ${categoryBadge}
+                    <span class="toggle-icon">▼</span>
+                </td>
+                <td data-label="執行週期">${translateFreq(c.frequency)}</td>
+                <td data-label="下次執行日" style="${dateColor}">${c.next_due_date}</td>
+                <td data-label="負責對象">${c.vendor_name || '維修組同工'}</td>
+                <td data-label="管理操作">
+                    ${(userRole === 'admin' || !isExternal) ? 
+                        `<button class="btn btn-processed" onclick="event.stopPropagation(); completeMaintenance(${c.id})">確認完工</button>` : 
+                        `<span style="color:#a0aec0;">等待廠商回報</span>`
+                    }
+                    ${userRole === 'admin' ? `<button class="btn btn-outline" style="margin-left:5px;" onclick="event.stopPropagation(); editSchedule(${c.id})">設定</button>` : ''}
+                </td>
             </tr>
-        `).join('');
+            `;
+        }).join('');
+    }
+
+    function translateFreq(f) {
+        const map = { 'weekly': '每週', 'monthly': '每月', 'quarterly': '每季', 'yearly': '每年' };
+        return map[f] || f;
+    }
+
+    // 點擊「確認完工」的動作
+    async function completeMaintenance(id) {
+        if(!confirm('確認此週期的保養工作已按表完成嗎？系統將自動產生下一個週期的日期。')) return;
+        
+        try {
+            const res = await fetch('/admin/public/index.php/api/maintenance/complete', {
+                method: 'POST',
+                headers: {'Content-Type':'application/json'},
+                body: JSON.stringify({ id: id, staff_name: userName })
+            });
+            if (res.ok) {
+                alert('紀錄成功！已自動更新下次執行日。');
+                fetchData(); // 重新整理資料
+            }
+        } catch(e) { alert('連線異常'); }
     }
 
     function openRepairModal() { 

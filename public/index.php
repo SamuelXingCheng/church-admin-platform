@@ -50,7 +50,7 @@ try {
     }
 
     // --- 全域權限防護牆 ---
-    // 定義不需要登入也能看的公開路由 (如：登入頁、公開報修頁、廠商單一入口、VIP簽核頁)
+    // 定義不需要登入也能看的公開路由
     $publicRoutes = ['/login', '/api/login', '/public/repair', '/api/public/repair/submit', '/vendor', '/api/vendor/list', '/api/vendor/update_driver', '/approve', '/api/approval/get', '/api/approval/sign'];
     
     // 如果路徑不在公開名單內，且沒有 $_SESSION['user_id']，強制跳轉登入頁
@@ -63,7 +63,7 @@ try {
         case '/login':
             require_once BASE_PATH . '/views/login.php'; break;
 
-        // --- [新增] 實體網頁：廠商群組派車回填入口 ---
+        // --- 實體網頁：廠商群組派車回填入口 ---
         case '/vendor': 
             require_once BASE_PATH . '/views/vendor_portal.php';
             break;
@@ -71,7 +71,7 @@ try {
         case '/admin/requesters':
             require_once BASE_PATH . '/views/admin/requesters.php'; break;
 
-        // --- [新增] 實體網頁：工單群組管理 ---
+        // --- 實體網頁：工單群組管理 ---
         case '/admin/ticket_groups':
             require_once BASE_PATH . '/views/admin/ticket_groups.php';
             break;
@@ -103,7 +103,7 @@ try {
             break;
         
         // 軌道 A: 後台 - 歷史工單列表
-        case '/admin/tickets':
+        case '/tickets':
             require_once BASE_PATH . '/views/admin/tickets.php';
             break;
 
@@ -164,7 +164,7 @@ try {
             (new TicketController())->getProjects();
             break;
         
-            // API - 刪除工單
+        // API - 刪除工單
         case '/api/tickets/delete':
             require_once BASE_PATH . '/app/Controllers/TicketController.php';
             (new TicketController())->delete();
@@ -239,7 +239,7 @@ try {
             break;
 
         // --- 軌道 C & D：大樓營運管理實體頁面 ---
-        case '/admin/facility':
+        case '/facility':
             require_once BASE_PATH . '/views/admin/facility.php'; break;
         case '/public/repair':
             require_once BASE_PATH . '/views/public_repair.php'; break;
@@ -270,15 +270,19 @@ try {
             require_once BASE_PATH . '/views/test.php';
             break;
 
-        // 首頁
-        case '/':
-            echo "Church Admin Platform API is running.";
-            break;
-        
         // 匯出財務請款報表
         case '/api/tickets/export_finance':
             require_once BASE_PATH . '/app/Controllers/TicketController.php';
             (new TicketController())->exportFinance();
+            break;
+
+        // ============================================
+        // 【新增】首頁與總儀表板路由
+        // ============================================
+        case '':
+        case '/':
+        case '/dashboard':
+            require_once BASE_PATH . '/views/admin/dashboard.php';
             break;
 
         // 找不到路徑時的回傳

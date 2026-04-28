@@ -60,6 +60,8 @@ class Ticket
                    (SELECT vendor_name_manual FROM quotes WHERE ticket_id = t.id ORDER BY is_selected DESC, id DESC LIMIT 1) as vendor_name
             FROM tickets t
             LEFT JOIN ticket_details td ON t.id = td.ticket_id
+            /* 【核心修改】：在這裡過濾掉所有修繕類型的工單 */
+            WHERE t.type NOT IN ('repair', 'building_repair')
             ORDER BY t.id DESC
         ");
         $stmt->execute();
