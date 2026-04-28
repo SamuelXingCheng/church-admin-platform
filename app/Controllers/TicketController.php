@@ -550,41 +550,40 @@ class TicketController
         }
     }
 
-    /**
-     * API: 更新大樓修繕細節
-     */
-    public function updateFacilityDetail(): void {
+    // ==========================================
+    // 修繕與採購專用：API 接口
+    // ==========================================
+
+    public function updateFacilityDetail() {
         header('Content-Type: application/json; charset=utf-8');
-        $db = Database::getConnection();
-        
+        $ticketNo = $_POST['ticket_no'] ?? '';
+        $vendorName = $_POST['vendor_name'] ?? '內部維修';
+        $amount = $_POST['amount'] ?? null;
+        $repairDate = $_POST['repair_date'] ?? null;
+
         try {
-            $ticketNo = $_POST['ticket_no'] ?? '';
-            $vendorName = $_POST['vendor_name'] ?? '';
-            $amount = empty($_POST['amount']) ? 0 : (float)$_POST['amount'];
-            $repairDate = !empty($_POST['repair_date']) ? $_POST['repair_date'] : null;
-            
-            $db->beginTransaction();
-            
-            // 1. 取得 Ticket ID
-            $stmt = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
-            $stmt->execute([$ticketNo]);
-            $tid = $stmt->fetchColumn();
-
-            // 2. 更新日期 (這是關鍵)
-            // 如果日期不為空，就更新它；如果為空，可以選擇清空或保持原樣
-            $stmtDate = $db->prepare("UPDATE ticket_details SET start_date = ? WHERE ticket_id = ?");
-            $stmtDate->execute([$repairDate, $tid]);
-
-            // 3. 更新廠商與金額
-            $stmtQuote = $db->prepare("INSERT INTO quotes (ticket_id, vendor_name_manual, amount, is_selected) 
-                                       VALUES (?, ?, ?, 1) 
-                                       ON DUPLICATE KEY UPDATE vendor_name_manual = VALUES(vendor_name_manual), amount = VALUES(amount)");
-            $stmtQuote->execute([$tid, $vendorName, $amount]);
-
-            $db->commit();
+            Ticket::updateFacilityDetail($ticketNo, $vendorName, $amount, $repairDate);
             echo json_encode(['status' => 'success']);
         } catch (Exception $e) {
-            $db->rollBack();
+            http_response_code(500); 
+            echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
+
+    public function resolveFacilityRepair() {
+        header('Content-Type: application/json; charset=utf-8');
+        $input = json_decode(file_get_contents('php://input'), true);
+        
+        try {
+            Ticket::resolveFacilityRepair(
+                $input['ticket_no'], 
+                $input['amount'], 
+                $input['resolve_date'], 
+                $input['note'] ?? '', 
+                $input['processed_by']
+            );
+            echo json_encode(['status' => 'success']);
+        } catch (Exception $e) {
             http_response_code(500); 
             echo json_encode(['error' => $e->getMessage()]);
         }

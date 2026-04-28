@@ -369,4 +369,77 @@ class Ticket
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
+
+    // ==========================================
+    // 修繕與採購專用：深度編輯與結案操作
+    // ==========================================
+
+    /**
+     * 更新修繕單詳情 (深度編輯)
+     */
+    public static function updateFacilityDetail($ticketNo, $vendorName, $amount, $repairDate) {
+        $db = Database::getConnection();
+        $stmt = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
+        $stmt->execute([$ticketNo]);
+        $ticketId = $stmt->fetchColumn();
+        
+        if (!$ticketId) return false;
+
+        // 1. 更新預計處理日期
+        if (!empty($repairDate)) {
+            $db->prepare("UPDATE ticket_details SET start_date = ? WHERE ticket_id = ?")->execute([$repairDate, $ticketId]);
+        }
+
+        // 2. 更新負責廠商與報價金額 (寫入 quotes 表)
+        $qStmt = $db->prepare("SELECT id FROM quotes WHERE ticket_id = ? AND is_selected = 1");
+        $qStmt->execute([$ticketId]);
+        $quoteId = $qStmt->fetchColumn();
+
+        if ($quoteId) {
+            $db->prepare("UPDATE quotes SET vendor_name_manual = ?, amount = ? WHERE id = ?")->execute([$vendorName, $amount, $quoteId]);
+        } else {
+            $db->prepare("INSERT INTO quotes (ticket_id, vendor_name_manual, amount, is_selected) VALUES (?, ?, ?, 1)")->execute([$ticketId, $vendorName, $amount]);
+        }
+        return true;
+    }
+
+    /**
+     * 已處理 (結案)
+     */
+    public static function resolveFacilityRepair($ticketNo, $amount, $resolveDate, $note, $processedBy) {
+        $db = Database::getConnection();
+        $stmt = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
+        $stmt->execute([$ticketNo]);
+        $ticketId = $stmt->fetchColumn();
+        
+        if (!$ticketId) return false;
+
+        // 1. 更新工單狀態為已結案 closed
+        $db->prepare("UPDATE tickets SET status = 'closed', updated_at = CURRENT_TIMESTAMP WHERE id = ?")->execute([$ticketId]);
+
+        // 2. 更新實際完成日期
+        if (!empty($resolveDate)) {
+            $db->prepare("UPDATE ticket_details SET end_date = ? WHERE ticket_id = ?")->execute([$resolveDate, $ticketId]);
+        }
+
+        // 3. 更新最終花費金額
+        if ($amount !== '' && $amount !== null) {
+            $qStmt = $db->prepare("SELECT id FROM quotes WHERE ticket_id = ? AND is_selected = 1");
+            $qStmt->execute([$ticketId]);
+            $quoteId = $qStmt->fetchColumn();
+            
+            if ($quoteId) {
+                $db->prepare("UPDATE quotes SET amount = ? WHERE id = ?")->execute([$amount, $quoteId]);
+            } else {
+                $db->prepare("INSERT INTO quotes (ticket_id, vendor_name_manual, amount, is_selected) VALUES (?, '內部維修', ?, 1)")->execute([$ticketId, $amount]);
+            }
+        }
+
+        // 4. 將結案說明寫入備註 (Remarks)
+        if (!empty($note)) {
+            $db->prepare("UPDATE ticket_details SET remarks = CONCAT(IFNULL(remarks, ''), '\n[結案紀錄 ', CURRENT_DATE, ']: ', ?) WHERE ticket_id = ?")->execute([$note, $ticketId]);
+        }
+
+        return true;
+    }
 }

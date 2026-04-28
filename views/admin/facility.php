@@ -32,7 +32,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
         .btn-danger { background: transparent; color: #e53e3e; border: 1px solid #e53e3e; }
         .btn-edit { background: #fff; border: 1px solid var(--info-blue); color: var(--info-blue); padding: 6px 12px;}
 
-        .list-tools { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+        .list-tools { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
         .list-filter-select { padding: 6px 12px; border-radius: 4px; border: 1px solid var(--border-color); font-size: 13px; color: var(--primary-navy); font-weight: bold; background: #fff; }
         
         #list-view table, #contract-view table { width: 100%; border-collapse: collapse; margin-top: 5px; }
@@ -50,7 +50,6 @@ $userName = $_SESSION['user_name'] ?? '同工';
         .form-group input, .form-group select, .form-group textarea { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
         .form-row { display: flex; gap: 10px; }
 
-        /* 行事曆與過濾標籤 */
         #calendar { max-width: 100%; font-size: 13px; background: #fff; }
         .fc-toolbar-title { font-size: 1.4em !important; color: var(--primary-navy); font-weight: bold; }
         .fc-event { cursor: pointer; border: none; border-radius: 3px; padding: 2px 4px; }
@@ -84,24 +83,37 @@ $userName = $_SESSION['user_name'] ?? '同工';
             #contract-view td:first-child::before { display: none; }
             
             .toggle-icon { display: inline-block; float: right; font-size: 12px; color: #a0aec0; transition: transform 0.3s; margin-top: 2px; }
-            .mobile-status-hint { font-size: 12px; font-weight: normal; color: var(--purple); margin-left: 5px; }
             .btn-further, .btn-edit { margin-top: 8px; }
             .form-row { flex-direction: column; gap: 0; }
-
-            .fc-header-toolbar { flex-direction: column !important; gap: 15px; margin-bottom: 1.5em !important; }
-            .fc-toolbar-chunk { display: flex; justify-content: center; flex-wrap: wrap; width: 100%; gap: 5px; align-items: center; }
-            .fc-header-toolbar .fc-toolbar-chunk:nth-child(1) { order: 2; } 
-            .fc-header-toolbar .fc-toolbar-chunk:nth-child(2) { order: 1; margin-bottom: 5px; } 
-            .fc-header-toolbar .fc-toolbar-chunk:nth-child(3) { order: 3; } 
-            .fc-toolbar-title { font-size: 1.3rem !important; text-align: center; font-weight: bold; }
-            .fc-button { white-space: nowrap !important; font-size: 0.9rem !important; padding: 6px 12px !important; }
-            .fc-daygrid-event { margin: 2px !important; border-radius: 4px !important; border: none !important; }
-            .fc-event-main { min-height: 12px !important; padding: 0 !important; }
-            .fc-event-title, .fc-event-time { display: none !important; }
         }
     </style>
 </head>
 <body>
+
+<div class="modal" id="resolveModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <span>任務結案處理</span>
+            <button onclick="closeModal('resolveModal')" style="border:none; background:none; font-size:20px; cursor:pointer;">&times;</button>
+        </div>
+        <form id="resolveForm">
+            <input type="hidden" id="rTicketNo">
+            <div class="form-group">
+                <label>實際完成日期</label>
+                <input type="date" id="rDate" required>
+            </div>
+            <div class="form-group">
+                <label>最終花費金額 (TWD) - 若無產生費用請留空</label>
+                <input type="number" id="rAmount" placeholder="請填寫實際支出金額">
+            </div>
+            <div class="form-group">
+                <label>結案說明 / 備註紀錄</label>
+                <textarea id="rNote" rows="3" placeholder="例如：已更換濾網、或附上維修細節..."></textarea>
+            </div>
+            <button type="submit" class="btn btn-processed" style="width:100%; margin-top:10px; padding:12px; font-size: 15px;">確認結案</button>
+        </form>
+    </div>
+</div>
 
 <div class="modal" id="repairModal">
     <div class="modal-content">
@@ -113,12 +125,11 @@ $userName = $_SESSION['user_name'] ?? '同工';
             <div class="form-group">
                 <label>需求類別</label>
                 <select id="mCategory" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; font-weight: bold; color: var(--primary-navy);">
-                    <option value="[修繕]">🔧 設備修繕</option>
-                    <option value="[採購]">🛒 設備採購</option>
-                    <option value="[耗材]">📦 消耗品領用與進貨</option>
+                    <option value="[修繕]">設備修繕</option>
+                    <option value="[採購]">設備採購</option>
+                    <option value="[耗材]">消耗品領用與進貨</option>
                 </select>
             </div>
-
             <div class="form-group">
                 <label>項目名稱</label>
                 <input type="text" id="mProjectName" placeholder="例如：4F 冷氣維修 / 購買A4紙" required>
@@ -192,12 +203,62 @@ $userName = $_SESSION['user_name'] ?? '同工';
     </div>
 </div>
 
+<div class="modal" id="maintenanceModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <span id="maintModalTitle">排程設定</span>
+            <button onclick="closeModal('maintenanceModal')" style="border:none; background:none; font-size:20px; cursor:pointer;">&times;</button>
+        </div>
+        <form id="maintenanceForm">
+            <input type="hidden" id="c_id" value="0">
+            <div class="form-group">
+                <label>任務名稱</label>
+                <input type="text" id="c_title" required placeholder="例如：電梯每月定檢">
+            </div>
+            <div class="form-row">
+                <div class="form-group" style="flex:1;">
+                    <label>負責類型</label>
+                    <select id="c_category">
+                        <option value="internal">內部同工</option>
+                        <option value="external">委外廠商</option>
+                    </select>
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label>廠商名稱</label>
+                    <input type="text" id="c_vendor_name" placeholder="例如：大業電梯">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group" style="flex:1;">
+                    <label>執行週期</label>
+                    <select id="c_frequency">
+                        <option value="weekly">每週</option>
+                        <option value="monthly">每月</option>
+                        <option value="quarterly">每季</option>
+                        <option value="yearly">每年</option>
+                    </select>
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label>下次執行日期</label>
+                    <input type="date" id="c_next_due_date" required>
+                </div>
+            </div>
+            <div style="display:flex; justify-content:space-between; margin-top:20px;">
+                <button type="button" class="btn btn-danger" id="btnDeleteMaintenance" style="display:none;" onclick="deleteMaintenance()">刪除排程</button>
+                <div style="margin-left:auto;">
+                    <button type="button" class="btn btn-outline" onclick="closeModal('maintenanceModal')">取消</button>
+                    <button type="submit" class="btn btn-primary">儲存設定</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="header">
     <h1>大樓修繕與採購管理系統</h1>
     <div style="display: flex; gap: 8px; align-items: center;">
         <span style="font-size: 14px; font-weight: bold; color: var(--info-blue);">您好，<?= $userName ?></span>
         <a href="/admin/public/index.php/dashboard" class="btn btn-outline" style="text-decoration:none; color:var(--primary-navy); border-color:var(--primary-navy);">[ 回總部 ]</a>
-        
         <button class="btn btn-outline admin-only" onclick="copyPublicLink()">[ 公開連結 ]</button>
         <button class="btn btn-primary" onclick="openRepairModal()">[ + 發起需求 ]</button>
         <a href="/admin/public/index.php/logout" class="btn btn-danger" style="text-decoration:none;">[ 登出 ]</a>
@@ -213,6 +274,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
 <div class="tab-content">
     <div id="list-view" class="pane active">
         <div class="list-tools">
+            <div></div>
             <select id="repairListFilter" class="list-filter-select" onchange="applyListFilter()">
                 <option value="all">顯示全部項目</option>
                 <option value="internal">只顯示內部處理</option>
@@ -235,14 +297,17 @@ $userName = $_SESSION['user_name'] ?? '同工';
     </div>
 
     <div id="contract-view" class="pane">
+        <div class="list-tools" style="justify-content: flex-end;">
+            <button class="btn btn-primary admin-only" onclick="openMaintenanceModal()">+ 新增保養排程</button>
+        </div>
         <table>
             <thead>
                 <tr>
                     <th>任務名稱</th>
                     <th>頻率</th>
                     <th>下次執行日</th>
-                    <th>狀態</th>
-                    <th class="admin-only">管理</th>
+                    <th>負責對象</th>
+                    <th style="min-width: 180px;">管理</th>
                 </tr>
             </thead>
             <tbody id="contractList"></tbody>
@@ -251,8 +316,8 @@ $userName = $_SESSION['user_name'] ?? '同工';
 
     <div id="calendar-view" class="pane" style="padding-top: 5px;">
         <div class="filter-wrapper" id="calendar-filters">
-            <button class="filter-pill <?= $userRole === 'admin' ? 'active' : '' ?>" data-id="all">全部顯示</button>
-            <button class="filter-pill pill-internal <?= $userRole === 'staff' ? 'active' : '' ?>" data-id="internal">內部處理</button>
+            <button class="filter-pill active" data-id="all">全部顯示</button>
+            <button class="filter-pill pill-internal" data-id="internal">內部處理</button>
             <button class="filter-pill pill-outsourced" data-id="outsourced">委外/採購</button>
             <button class="filter-pill pill-contract" data-id="contract">定期保養</button>
         </div>
@@ -266,6 +331,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
     let calendar;
     let isCalendarRendered = false; 
     let allRepairs = [];
+    let allContracts = [];
     let calendarEventsData = []; 
 
     document.addEventListener('DOMContentLoaded', function() {
@@ -278,9 +344,10 @@ $userName = $_SESSION['user_name'] ?? '同工';
             const response = await fetch('/admin/public/index.php/api/facility/overview');
             const result = await response.json();
             if (result.status === 'success') {
-                allRepairs = result.data.repairs;
+                allRepairs = result.data.repairs || [];
+                allContracts = result.data.contracts || [];
                 applyListFilter();
-                renderContracts(result.data.contracts);
+                renderContracts(allContracts);
                 buildCalendarEvents(result.data);
                 initCalendar(); 
             }
@@ -290,6 +357,10 @@ $userName = $_SESSION['user_name'] ?? '同工';
     function toggleMobileRow(row) {
         if (window.innerWidth <= 768) { row.classList.toggle('expanded'); }
     }
+
+    // ==========================================
+    // 修繕與採購管理 (Track C)
+    // ==========================================
 
     function applyListFilter() {
         const filterVal = document.getElementById('repairListFilter').value;
@@ -304,6 +375,11 @@ $userName = $_SESSION['user_name'] ?? '同工';
 
     function renderRepairs(data) {
         const tbody = document.getElementById('repairList');
+        if (!data || data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:30px; color:#a0aec0;">目前無任何資料</td></tr>';
+            return;
+        }
+
         tbody.innerHTML = data.map(t => {
             let badgeStyle = "background:#edf2f7; color:#4a5568;"; 
             if(t.status === 'processing') badgeStyle = "background:#ebf8ff; color:#2b6cb0;";
@@ -322,27 +398,19 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 actionHtml = '<span style="color:#a0aec0; font-style:italic;">委外處理中</span>';
             } else {
                 actionHtml = `
-                    <button class="btn btn-processed" onclick="event.stopPropagation(); updateStatus('${t.ticket_no}', 'closed')">已處理</button>
+                    <button class="btn btn-processed" onclick="event.stopPropagation(); openResolveModal('${t.ticket_no}')">已處理</button>
                     <button class="btn btn-further" onclick="event.stopPropagation(); addWorkLog('${t.ticket_no}')">需進一步處理</button>
                 `;
             }
 
-            // 針對包含 [採購] 標籤的名稱進行顏色凸顯
             let displayProjectName = t.project_name;
-            if (displayProjectName.includes('[採購]')) {
-                displayProjectName = displayProjectName.replace('[採購]', '<span style="color:#dd6b20;">[採購]</span>');
-            } else if (displayProjectName.includes('[耗材]')) {
-                displayProjectName = displayProjectName.replace('[耗材]', '<span style="color:#805ad5;">[耗材]</span>');
-            } else if (displayProjectName.includes('[修繕]')) {
-                displayProjectName = displayProjectName.replace('[修繕]', '<span style="color:#2b6cb0;">[修繕]</span>');
-            }
+            if (displayProjectName.includes('[採購]')) displayProjectName = displayProjectName.replace('[採購]', '<span style="color:#dd6b20;">[採購]</span>');
+            else if (displayProjectName.includes('[耗材]')) displayProjectName = displayProjectName.replace('[耗材]', '<span style="color:#805ad5;">[耗材]</span>');
+            else if (displayProjectName.includes('[修繕]')) displayProjectName = displayProjectName.replace('[修繕]', '<span style="color:#2b6cb0;">[修繕]</span>');
 
             return `
             <tr class="repair-row" onclick="toggleMobileRow(this)">
-                <td data-label="項目名稱">
-                    <strong>${displayProjectName}</strong> ${hintText}
-                    <span class="toggle-icon">▼</span>
-                </td>
+                <td data-label="項目名稱"><strong>${displayProjectName}</strong> ${hintText}<span class="toggle-icon">▼</span></td>
                 <td data-label="負責廠商">${t.vendor_name || '內部處理'}</td>
                 <td data-label="報價費用">${amountDisplay}</td>
                 <td data-label="狀態"><span class="badge" style="${badgeStyle}">${statusLabel}</span></td>
@@ -355,66 +423,53 @@ $userName = $_SESSION['user_name'] ?? '同工';
         `}).join('');
     }
 
-    function renderContracts(data) {
-        const tbody = document.getElementById('contractList');
-        if (!data || data.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:30px; color:#a0aec0;">目前無定期保養項目</td></tr>';
-            return;
-        }
+    // ==========================================
+    // 結案與編輯彈窗邏輯
+    // ==========================================
 
-        tbody.innerHTML = data.map(c => {
-            const isExternal = c.category === 'external';
-            const categoryBadge = isExternal 
-                ? '<span class="badge" style="background:#f6e05e; color:#744210;">委外廠商</span>'
-                : '<span class="badge" style="background:#e2e8f0; color:#4a5568;">內部同工</span>';
-
-            const isOverdue = new Date(c.next_due_date) < new Date();
-            const dateColor = isOverdue ? 'color:#e53e3e; font-weight:bold;' : 'color:var(--primary-navy);';
-
-            return `
-            <tr class="repair-row" onclick="toggleMobileRow(this)">
-                <td data-label="任務名稱">
-                    <strong>${c.title}</strong> ${categoryBadge}
-                    <span class="toggle-icon">▼</span>
-                </td>
-                <td data-label="執行週期">${translateFreq(c.frequency)}</td>
-                <td data-label="下次執行日" style="${dateColor}">${c.next_due_date}</td>
-                <td data-label="負責對象">${c.vendor_name || '維修組同工'}</td>
-                <td data-label="管理操作">
-                    ${(userRole === 'admin' || !isExternal) ? 
-                        `<button class="btn btn-processed" onclick="event.stopPropagation(); completeMaintenance(${c.id})">確認完工</button>` : 
-                        `<span style="color:#a0aec0;">等待回報</span>`
-                    }
-                    ${userRole === 'admin' ? `<button class="btn btn-outline" style="margin-left:5px;" onclick="event.stopPropagation(); editSchedule(${c.id})">設定</button>` : ''}
-                </td>
-            </tr>
-            `;
-        }).join('');
+    function openResolveModal(ticketNo) {
+        const t = allRepairs.find(x => x.ticket_no === ticketNo);
+        if (!t) return;
+        document.getElementById('resolveForm').reset();
+        document.getElementById('rTicketNo').value = t.ticket_no;
+        // 預設日期為今天
+        document.getElementById('rDate').value = new Date().toISOString().split('T')[0];
+        // 如果已經有報價，自動帶入
+        document.getElementById('rAmount').value = t.amount || '';
+        document.getElementById('resolveModal').style.display = 'flex';
     }
 
-    function translateFreq(f) {
-        const map = { 'weekly': '每週', 'monthly': '每月', 'quarterly': '每季', 'yearly': '每年' };
-        return map[f] || f;
-    }
+    document.getElementById('resolveForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = e.target.querySelector('button[type="submit"]');
+        btn.disabled = true; btn.innerText = '處理中...';
+        
+        const data = {
+            ticket_no: document.getElementById('rTicketNo').value,
+            resolve_date: document.getElementById('rDate').value,
+            amount: document.getElementById('rAmount').value,
+            note: document.getElementById('rNote').value,
+            processed_by: userName
+        };
 
-    async function completeMaintenance(id) {
-        if(!confirm('確認此週期的保養工作已按表完成嗎？系統將自動產生下一個週期的日期。')) return;
         try {
-            const res = await fetch('/admin/public/index.php/api/maintenance/complete', {
+            const res = await fetch('/admin/public/index.php/api/facility/resolve', {
                 method: 'POST', headers: {'Content-Type':'application/json'},
-                body: JSON.stringify({ id: id, staff_name: userName })
+                body: JSON.stringify(data)
             });
-            if (res.ok) { alert('紀錄成功！已自動更新下次執行日。'); fetchData(); }
-        } catch(e) { alert('連線異常'); }
-    }
-
-    function openRepairModal() { 
-        document.getElementById('newRepairForm').reset();
-        document.getElementById('mManualVendor').style.display = 'none';
-        document.getElementById('repairModal').style.display = 'flex'; 
-    }
-    function closeModal(modalId) { document.getElementById(modalId).style.display = 'none'; }
-    function toggleManualInput(val, inputId) { document.getElementById(inputId).style.display = (val === 'manual') ? 'block' : 'none'; }
+            const result = await res.json();
+            if (res.ok && result.status === 'success') {
+                alert('結案成功！');
+                closeModal('resolveModal');
+                fetchData();
+            } else {
+                alert('結案失敗：' + (result.error || '未知錯誤'));
+            }
+        } catch(err) {
+            alert('系統連線異常');
+        }
+        btn.disabled = false; btn.innerText = '確認結案';
+    };
 
     function openEditModal(ticketNo) {
         const t = allRepairs.find(x => x.ticket_no === ticketNo);
@@ -438,43 +493,160 @@ $userName = $_SESSION['user_name'] ?? '同工';
         btn.disabled = true; btn.innerText = '儲存中...';
         const vendorSelect = document.getElementById('eVendorSelect').value;
         const vendorName = (vendorSelect === 'manual') ? document.getElementById('eManualVendor').value : vendorSelect;
+        
         const formData = new FormData();
         formData.append('ticket_no', document.getElementById('eTicketNo').value);
         formData.append('vendor_name', vendorName);
         formData.append('amount', document.getElementById('eAmount').value);
         formData.append('repair_date', document.getElementById('eRepairDate').value);
-        const fileInput = document.getElementById('eQuoteFile');
-        if(fileInput.files.length > 0) formData.append('quote_file', fileInput.files[0]);
+
         try {
             const res = await fetch('/admin/public/index.php/api/facility/update_detail', { method: 'POST', body: formData });
             const result = await res.json();
-            if (res.ok && result.status === 'success') { alert('編輯成功！'); closeModal('editModal'); fetchData(); } 
-            else { alert('儲存失敗：' + (result.error || '')); }
+            if (res.ok && result.status === 'success') { 
+                alert('編輯成功！'); 
+                closeModal('editModal'); 
+                fetchData(); 
+            } else { 
+                alert('儲存失敗：' + (result.error || '')); 
+            }
         } catch(e) { alert('系統連線異常'); }
         btn.disabled = false; btn.innerText = '儲存變更';
     };
 
-    function generateApprovalLink() {
-        const ticketNo = document.getElementById('eTicketNo').value;
-        const approveUrl = window.location.origin + "/admin/public/index.php/facility/approve?t=" + ticketNo;
-        navigator.clipboard.writeText(`您好，復興大樓需求單需請您簽核：\n${approveUrl}`)
-            .then(() => alert("✅ 數位簽核連結已複製！"))
-            .catch(() => prompt("請手動複製以下連結：", approveUrl));
+    // ==========================================
+    // 定期保養管理 (Track D)
+    // ==========================================
+
+    function renderContracts(data) {
+        const tbody = document.getElementById('contractList');
+        if (!data || data.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:30px; color:#a0aec0;">目前無定期保養項目</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = data.map(c => {
+            const isExternal = c.category === 'external';
+            const categoryBadge = isExternal 
+                ? '<span class="badge" style="background:#f6e05e; color:#744210;">委外廠商</span>'
+                : '<span class="badge" style="background:#e2e8f0; color:#4a5568;">內部同工</span>';
+
+            const isOverdue = new Date(c.next_due_date) < new Date();
+            const dateColor = isOverdue ? 'color:#e53e3e; font-weight:bold;' : 'color:var(--primary-navy);';
+
+            return `
+            <tr class="repair-row" onclick="toggleMobileRow(this)">
+                <td data-label="任務名稱"><strong>${c.title}</strong> ${categoryBadge}<span class="toggle-icon">▼</span></td>
+                <td data-label="執行週期">${translateFreq(c.frequency)}</td>
+                <td data-label="下次執行日" style="${dateColor}">${c.next_due_date}</td>
+                <td data-label="負責對象">${c.vendor_name || '內部同工'}</td>
+                <td data-label="管理操作">
+                    ${(userRole === 'admin' || !isExternal) ? 
+                        `<button class="btn btn-processed" onclick="event.stopPropagation(); completeMaintenance(${c.id})">確認完工</button>` : 
+                        `<span style="color:#a0aec0;">等待回報</span>`
+                    }
+                    ${userRole === 'admin' ? `<button class="btn btn-outline" style="margin-left:5px;" onclick="event.stopPropagation(); openMaintenanceModal(${c.id})">設定</button>` : ''}
+                </td>
+            </tr>
+            `;
+        }).join('');
     }
+
+    function translateFreq(f) {
+        const map = { 'weekly': '每週', 'monthly': '每月', 'quarterly': '每季', 'yearly': '每年' };
+        return map[f] || f;
+    }
+
+    function openMaintenanceModal(id = null) {
+        document.getElementById('maintenanceForm').reset();
+        document.getElementById('btnDeleteMaintenance').style.display = id ? 'block' : 'none';
+        document.getElementById('maintModalTitle').innerText = id ? '編輯定期保養排程' : '新增定期保養排程';
+        document.getElementById('c_id').value = id || 0;
+
+        if (id) {
+            const task = allContracts.find(c => c.id == id);
+            if (task) {
+                document.getElementById('c_title').value = task.title;
+                document.getElementById('c_category').value = task.category;
+                document.getElementById('c_vendor_name').value = task.vendor_name || '';
+                document.getElementById('c_frequency').value = task.frequency;
+                document.getElementById('c_next_due_date').value = task.next_due_date;
+            }
+        }
+        document.getElementById('maintenanceModal').style.display = 'flex';
+    }
+
+    document.getElementById('maintenanceForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const data = {
+            id: document.getElementById('c_id').value,
+            title: document.getElementById('c_title').value,
+            category: document.getElementById('c_category').value,
+            vendor_name: document.getElementById('c_vendor_name').value,
+            frequency: document.getElementById('c_frequency').value,
+            next_due_date: document.getElementById('c_next_due_date').value
+        };
+
+        try {
+            const res = await fetch('/admin/public/index.php/api/maintenance/save', {
+                method: 'POST', headers:{'Content-Type':'application/json'},
+                body: JSON.stringify(data)
+            });
+            const result = await res.json();
+            if(result.status === 'success') {
+                closeModal('maintenanceModal');
+                fetchData(); 
+            } else { alert('儲存失敗：' + result.error); }
+        } catch(err) { alert('連線異常'); }
+    };
+
+    async function deleteMaintenance() {
+        const id = document.getElementById('c_id').value;
+        if(!confirm('確認要刪除此項定期保養排程嗎？此動作無法復原。')) return;
+        try {
+            const res = await fetch('/admin/public/index.php/api/maintenance/delete', {
+                method: 'POST', headers:{'Content-Type':'application/json'},
+                body: JSON.stringify({ id: id })
+            });
+            const result = await res.json();
+            if(result.status === 'success') {
+                closeModal('maintenanceModal');
+                fetchData(); 
+            } else { alert('刪除失敗：' + result.error); }
+        } catch(err) { alert('連線異常'); }
+    }
+
+    async function completeMaintenance(id) {
+        if(!confirm('確認此週期的保養工作已按表完成嗎？系統將自動產生下一個週期的日期。')) return;
+        try {
+            const res = await fetch('/admin/public/index.php/api/maintenance/complete', {
+                method: 'POST', headers: {'Content-Type':'application/json'},
+                body: JSON.stringify({ id: id, staff_name: userName })
+            });
+            if (res.ok) { alert('紀錄成功！已自動更新下次執行日。'); fetchData(); }
+        } catch(e) { alert('連線異常'); }
+    }
+
+    // ==========================================
+    // 基礎 UI 與共用事件處理
+    // ==========================================
+
+    function openRepairModal() { 
+        document.getElementById('newRepairForm').reset();
+        document.getElementById('mManualVendor').style.display = 'none';
+        document.getElementById('repairModal').style.display = 'flex'; 
+    }
+    function closeModal(modalId) { document.getElementById(modalId).style.display = 'none'; }
+    function toggleManualInput(val, inputId) { document.getElementById(inputId).style.display = (val === 'manual') ? 'block' : 'none'; }
 
     document.getElementById('newRepairForm').onsubmit = async (e) => {
         e.preventDefault();
         const btn = e.target.querySelector('button[type="submit"]');
         btn.disabled = true; btn.innerText = '處理中...';
-        
-        // 【核心修改】：組合類別與項目名稱
         const categoryPrefix = document.getElementById('mCategory').value;
-        const rawProjectName = document.getElementById('mProjectName').value;
-        const combinedProjectName = categoryPrefix + ' ' + rawProjectName;
-
+        const combinedProjectName = categoryPrefix + ' ' + document.getElementById('mProjectName').value;
         const vendorSelect = document.getElementById('mVendorSelect') ? document.getElementById('mVendorSelect').value : '內部維修';
         const vendorName = (vendorSelect === 'manual') ? document.getElementById('mManualVendor').value : vendorSelect;
-        
         try {
             const res = await fetch('/admin/public/index.php/api/public/repair/submit', {
                 method: 'POST', headers: {'Content-Type':'application/json'},
@@ -500,15 +672,6 @@ $userName = $_SESSION['user_name'] ?? '同工';
             body: JSON.stringify({ ticket_no: ticketNo, content: log, staff_name: userName })
         });
         alert("已更新進度為：處理中"); fetchData(); 
-    }
-
-    async function updateStatus(ticketNo, status) {
-        if(!confirm('確認將此案件標記為已處理並結案嗎？')) return;
-        await fetch('/admin/public/index.php/api/tickets/update', {
-            method: 'POST', headers: {'Content-Type':'application/json'},
-            body: JSON.stringify({ ticket_no: ticketNo, status: status, processed_by: userName })
-        });
-        fetchData(); 
     }
 
     function initFilterPills() {
@@ -552,7 +715,9 @@ $userName = $_SESSION['user_name'] ?? '同工';
             let eventColor = (t.status === 'closed') ? '#38a169' : (isInternal ? '#2b6cb0' : '#805ad5');
             calendarEventsData.push({ title: "[需求] " + t.project_name, start: t.start_date || t.created_at.split(' ')[0], color: eventColor, extendedProps: { type: 'repair', vendor: t.vendor_name, applicant: t.applicant_name, statusText: statusText, isInternal: isInternal } });
         });
-        data.contracts.forEach(c => { calendarEventsData.push({ title: "[定檢] " + c.title, start: c.next_due_date, color: '#dd6b20', allDay: true, extendedProps: { type: 'contract', vendor: c.vendor_name, freq: c.frequency } }); });
+        if(data.contracts) {
+            data.contracts.forEach(c => { calendarEventsData.push({ title: "[定檢] " + c.title, start: c.next_due_date, color: '#dd6b20', allDay: true, extendedProps: { type: 'contract', vendor: c.vendor_name, freq: c.frequency } }); });
+        }
     }
 
     function applyCalendarFilter() {

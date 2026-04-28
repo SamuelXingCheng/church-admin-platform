@@ -266,7 +266,18 @@ try {
         case '/api/assets/building/delete':
             require_once BASE_PATH . '/app/Controllers/AssetController.php';
             (new AssetController())->deleteAsset(); break;
-            
+        
+        // --- 定期保養 API ---
+        case '/api/maintenance/save':
+            require_once BASE_PATH . '/app/Controllers/MaintenanceController.php';
+            (new MaintenanceController())->save(); break;
+        case '/api/maintenance/delete':
+            require_once BASE_PATH . '/app/Controllers/MaintenanceController.php';
+            (new MaintenanceController())->delete(); break;
+        case '/api/maintenance/complete':
+            require_once BASE_PATH . '/app/Controllers/MaintenanceController.php';
+            (new MaintenanceController())->complete(); break;
+
         case '/public/repair':
             require_once BASE_PATH . '/views/public_repair.php'; break;
 
@@ -288,6 +299,11 @@ try {
         case '/api/facility/upload_quote':
             require_once BASE_PATH . '/app/Controllers/TicketController.php';
             (new TicketController())->uploadFacilityQuote(); break;
+        // 【新增】：結案專用 API
+        case '/api/facility/resolve':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->resolveFacilityRepair(); break;
+            
         case '/facility/approve': // 給主管用的螢幕簽名頁面
             require_once BASE_PATH . '/views/admin/facility_approval_sign.php'; break;
             
