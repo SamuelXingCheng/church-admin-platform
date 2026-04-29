@@ -357,7 +357,7 @@ class Ticket
         $stmt = $db->prepare("
             SELECT t.ticket_no, t.status, t.applicant_name, t.created_at, 
                    td.project_name, 
-                   td.start_date,  /* 【新增】：將預計修繕日期抓出來 */
+                   td.start_date, td.remarks,  /* 【重要】：把 remarks(備註) 抓出來供前端判斷週期 */
                    (SELECT vendor_name_manual FROM quotes WHERE ticket_id = t.id AND is_selected = 1 LIMIT 1) as vendor_name,
                    (SELECT amount FROM quotes WHERE ticket_id = t.id AND is_selected = 1 LIMIT 1) as amount /* 【新增】：將報價總金額抓出來 */
             FROM tickets t
@@ -377,7 +377,7 @@ class Ticket
     /**
      * 更新修繕單詳情 (深度編輯)
      */
-    public static function updateFacilityDetail($ticketNo, $vendorName, $amount, $repairDate) {
+    public static function updateFacilityDetail($ticketNo, $vendorName, $amount, $repairDate, $frequency = 'none', $customWeeks = '') {
         $db = Database::getConnection();
         $stmt = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
         $stmt->execute([$ticketNo]);
@@ -385,12 +385,10 @@ class Ticket
         
         if (!$ticketId) return false;
 
-        // 1. 更新預計處理日期
         if (!empty($repairDate)) {
             $db->prepare("UPDATE ticket_details SET start_date = ? WHERE ticket_id = ?")->execute([$repairDate, $ticketId]);
         }
 
-        // 2. 更新負責廠商與報價金額 (寫入 quotes 表)
         $qStmt = $db->prepare("SELECT id FROM quotes WHERE ticket_id = ? AND is_selected = 1");
         $qStmt->execute([$ticketId]);
         $quoteId = $qStmt->fetchColumn();
@@ -399,6 +397,18 @@ class Ticket
             $db->prepare("UPDATE quotes SET vendor_name_manual = ?, amount = ? WHERE id = ?")->execute([$vendorName, $amount, $quoteId]);
         } else {
             $db->prepare("INSERT INTO quotes (ticket_id, vendor_name_manual, amount, is_selected) VALUES (?, ?, ?, 1)")->execute([$ticketId, $vendorName, $amount]);
+        }
+
+        // 【新增】：處理週期設定並寫入備註
+        if ($frequency !== 'none') {
+            $freqMap = ['daily'=>'每天', 'weekly'=>'每週', 'monthly'=>'每月', 'quarterly'=>'每季', 'yearly'=>'每年', 'custom'=>'自訂'];
+            $fName = $freqMap[$frequency] ?? $frequency;
+            if ($frequency === 'custom' && !empty($customWeeks)) {
+                $fName = "每 " . $customWeeks . " 週";
+            }
+            $freqText = "\n\n【週期設定】：固定 " . $fName . " 執行";
+            
+            $db->prepare("UPDATE ticket_details SET remarks = CONCAT(IFNULL(remarks, ''), ?) WHERE ticket_id = ?")->execute([$freqText, $ticketId]);
         }
         return true;
     }

@@ -488,17 +488,37 @@ class TicketController
     }
 
     /**
-     * API: 接收報修申請 (支援手動指派廠商)
+     * API: 接收報修申請 (支援手動指派廠商與週期設定)
      */
     public function submitPublicRepair(): void {
         header('Content-Type: application/json; charset=utf-8');
         $input = json_decode(file_get_contents('php://input'), true);
         
         try {
-            // 1. 建立基礎工單 (呼叫 Ticket::create，它內部已經有安全的資料庫寫入機制)
+            // 【新增】：處理前端傳來的週期設定，自動轉成中文備註
+            $freqText = '';
+            if (!empty($input['frequency']) && $input['frequency'] !== 'none') {
+                $freqMap = [
+                    'daily' => '每天', 
+                    'weekly' => '每週', 
+                    'monthly' => '每月', 
+                    'quarterly' => '每季', 
+                    'yearly' => '每年', 
+                    'custom' => '自訂'
+                ];
+                $fName = $freqMap[$input['frequency']] ?? $input['frequency'];
+                
+                // 處理自訂週數
+                if ($input['frequency'] === 'custom' && !empty($input['custom_weeks'])) {
+                    $fName = "每 " . $input['custom_weeks'] . " 週";
+                }
+                $freqText = "\n\n【週期設定】：固定 " . $fName . " 執行";
+            }
+
+            // 1. 建立基礎工單 (將週期備註自動串接到問題描述後方)
             $ticketNo = Ticket::create('repair', 'internal_building', $input['reporter'], [
                 'project_name' => $input['location'],
-                'remarks' => "問題描述：" . $input['description']
+                'remarks' => "問題描述：" . $input['description'] . $freqText
             ]);
 
             // 2. 取得資料庫連線，為這筆新工單補上「廠商資料」
@@ -515,7 +535,6 @@ class TicketController
 
             echo json_encode(['status' => 'success', 'ticket_no' => $ticketNo]);
         } catch (Exception $e) {
-            // 如果發生錯誤，將錯誤訊息回傳給前端
             http_response_code(500); 
             echo json_encode(['error' => $e->getMessage()]);
         }
@@ -562,9 +581,13 @@ class TicketController
         $vendorName = $_POST['vendor_name'] ?? '內部維修';
         $amount = $_POST['amount'] ?? null;
         $repairDate = $_POST['repair_date'] ?? null;
+        
+        // 【新增】：抓取週期設定
+        $frequency = $_POST['frequency'] ?? 'none';
+        $customWeeks = $_POST['custom_weeks'] ?? '';
 
         try {
-            Ticket::updateFacilityDetail($ticketNo, $vendorName, $amount, $repairDate);
+            Ticket::updateFacilityDetail($ticketNo, $vendorName, $amount, $repairDate, $frequency, $customWeeks);
             echo json_encode(['status' => 'success']);
         } catch (Exception $e) {
             http_response_code(500); 

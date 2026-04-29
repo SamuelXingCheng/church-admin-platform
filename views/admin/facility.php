@@ -167,6 +167,30 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 </select>
                 <input type="text" id="mManualVendor" style="display:none; margin-top:8px;" placeholder="請輸入廠商名稱">
             </div>
+            
+            <div class="form-group">
+                <label>申請人</label>
+                <input type="text" id="mApplicant" value="<?= $userName ?>" readonly style="background:#f8fafc; color:#718096;">
+            </div>
+
+            <div class="form-group">
+                <label>週期設定 (選填)</label>
+                <select id="mFrequency" onchange="toggleCustomWeeks('mFrequency', 'mCustomArea')">
+                    <option value="none">單次任務 (無週期)</option>
+                    <option value="daily">每天</option>
+                    <option value="weekly">每週</option>
+                    <option value="monthly">每月</option>
+                    <option value="quarterly">每季</option>
+                    <option value="yearly">每年</option>
+                    <option value="custom">自訂週數</option>
+                </select>
+            </div>
+
+            <div id="mCustomArea" class="form-group" style="display:none;">
+                <label>每幾週執行一次？</label>
+                <input type="number" id="mCustomWeeks" placeholder="例如：2 (代表每兩週)" min="1">
+            </div>
+
             <div class="form-group">
                 <label>問題或規格備註</label>
                 <textarea id="mRemarks" rows="3" placeholder="請詳細說明內容..."></textarea>
@@ -206,11 +230,27 @@ $userName = $_SESSION['user_name'] ?? '同工';
                     <label>報價金額</label>
                     <input type="number" id="eAmount">
                 </div>
+                <div class="form-group">
+                    <label>週期設定</label>
+                    <select id="eFrequency" onchange="toggleCustomWeeks('eFrequency', 'eCustomArea')">
+                        <option value="none">單次任務</option>
+                        <option value="daily">每天</option>
+                        <option value="weekly">每週</option>
+                        <option value="monthly">每月</option>
+                        <option value="quarterly">每季</option>
+                        <option value="yearly">每年</option>
+                        <option value="custom">自訂週數</option>
+                    </select>
+                </div>
+                <div id="eCustomArea" class="form-group" style="display:none;">
+                    <label>每幾週執行一次？</label>
+                    <input type="number" id="eCustomWeeks" min="1">
+                </div>
             </div>
             <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-top:20px;">
                 <div class="admin-only" style="display:flex; gap:5px;">
                     <button type="button" class="btn btn-danger" onclick="deleteRepairTicket()">刪除</button>
-                    <button type="button" class="btn btn-outline" onclick="archiveRepairTicket()">封存</button>
+                    <button type="button" class="btn btn-outline" onclick="archiveRepairTicket()">封存此單</button>
                 </div>
                 <button type="submit" class="btn btn-primary">儲存變更</button>
             </div>
@@ -232,10 +272,10 @@ $userName = $_SESSION['user_name'] ?? '同工';
             </div>
             <div style="display:flex; gap:10px;">
                 <div class="form-group" style="flex:1;">
-                    <label>負責類型</label>
+                    <label>任務類別</label>
                     <select id="c_category">
-                        <option value="internal">內部同工</option>
-                        <option value="external">委外廠商</option>
+                        <option value="internal">內部行政/請款</option>
+                        <option value="external">外部合約/維修</option>
                     </select>
                 </div>
                 <div class="form-group" style="flex:1;">
@@ -279,7 +319,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
 
 <div class="tabs">
     <div class="tab-item active" onclick="switchTab(event, 'list-view')">處理進度</div>
-    <div class="tab-item" onclick="switchTab(event, 'contract-view')">定期保養</div>
+    <div class="tab-item" onclick="switchTab(event, 'contract-view')">定期任務/請款</div>
     <div class="tab-item" onclick="switchTab(event, 'calendar-view')">行事曆</div>
 </div>
 
@@ -291,7 +331,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 <option value="[修繕]">設備修繕</option>
                 <option value="[採購]">設備採購</option>
                 <option value="[耗材]">消耗品</option>
-                <option value="[行政]" class="admin-only">行政庶務</option> </select>
+                <option value="[行政]" class="admin-only">行政庶務</option>
             </select>
             <select id="filterVendor" class="list-filter-select" onchange="applyListFilter()">
                 <option value="all">所有處理方</option>
@@ -303,6 +343,8 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 <option value="all">顯示全部(含封存)</option>
             </select>
         </div>
+
+        <div style="margin-top: 15px; margin-bottom: 10px; font-weight: bold; color: var(--primary-navy); border-left: 4px solid var(--info-blue); padding-left: 10px; font-size: 16px;">一般單次任務</div>
         <table>
             <thead>
                 <tr>
@@ -314,6 +356,20 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 </tr>
             </thead>
             <tbody id="repairList"></tbody>
+        </table>
+
+        <div style="margin-top: 35px; margin-bottom: 10px; font-weight: bold; color: var(--teal); border-left: 4px solid var(--teal); padding-left: 10px; font-size: 16px;">週期性任務 (自動排程)</div>
+        <table>
+            <thead>
+                <tr>
+                    <th>項目名稱</th>
+                    <th>負責廠商</th>
+                    <th>狀態</th>
+                    <th>預計日期</th>
+                    <th>管理操作</th>
+                </tr>
+            </thead>
+            <tbody id="periodicList"></tbody>
         </table>
     </div>
 
@@ -371,18 +427,23 @@ $userName = $_SESSION['user_name'] ?? '同工';
         } catch (e) { console.error('載入失敗', e); }
     }
 
+    // 控制自訂週數欄位的顯示或隱藏
+    function toggleCustomWeeks(selectId, areaId) {
+        const val = document.getElementById(selectId).value;
+        document.getElementById(areaId).style.display = (val === 'custom') ? 'block' : 'none';
+    }
+
     function toggleMobileRow(row) {
         if (window.innerWidth <= 768) row.classList.toggle('expanded');
     }
 
-    function renderRepairs(data) {
-        const tbody = document.getElementById('repairList');
+    // 產生表格內容的共用函式
+    function generateTableRows(data) {
         if (!data || data.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:30px; color:#a0aec0;">目前無符合條件的資料</td></tr>';
-            return;
+            return '<tr><td colspan="5" style="text-align:center; padding:30px; color:#a0aec0;">目前無單據</td></tr>';
         }
 
-        tbody.innerHTML = data.map(t => {
+        return data.map(t => {
             const isInternal = (t.vendor_name === '內部維修' || !t.vendor_name);
             let badgeStyle = "background:#edf2f7; color:#4a5568;"; 
             if(t.status === 'processing') badgeStyle = "background:#ebf8ff; color:#2b6cb0;";
@@ -407,9 +468,16 @@ $userName = $_SESSION['user_name'] ?? '同工';
             else if (projectName.includes('[行政]')) projectName = projectName.replace('[行政]', '<span style="color:var(--teal);">[行政]</span>');
             else if (projectName.includes('[修繕]')) projectName = projectName.replace('[修繕]', '<span style="color:var(--info-blue);">[修繕]</span>');
 
+            let cycleBadge = '';
+            if (t.remarks && t.remarks.includes('【週期設定】')) {
+                const match = t.remarks.match(/固定(.*?)執行/);
+                const cycleText = match ? match[1].trim() : '週期';
+                cycleBadge = `<span class="badge" style="background:#e6fffa; color:#2c7a7b; border: 1px solid #b2f5ea; margin-left:8px; font-size:11px;">[ ${cycleText} ]</span>`;
+            }
+
             return `
             <tr class="repair-row" onclick="toggleMobileRow(this)">
-                <td data-label="項目名稱"><strong>${projectName}</strong><span class="toggle-icon">▼</span></td>
+                <td data-label="項目名稱"><strong>${projectName}</strong>${cycleBadge}<span class="toggle-icon">▼</span></td>
                 <td data-label="負責廠商">${t.vendor_name || '內部處理'}</td>
                 <td data-label="目前狀態"><span class="badge" style="${badgeStyle}">${statusLabel}</span></td>
                 <td data-label="預計日期">${dateDisplay}</td>
@@ -419,6 +487,16 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 </td>
             </tr>`;
         }).join('');
+    }
+
+    function renderRepairs(data) {
+        const periodicTasks = data.filter(t => t.remarks && t.remarks.includes('【週期設定】'));
+        const normalTasks = data.filter(t => !(t.remarks && t.remarks.includes('【週期設定】')));
+
+        document.getElementById('repairList').innerHTML = generateTableRows(normalTasks);
+        if (document.getElementById('periodicList')) {
+            document.getElementById('periodicList').innerHTML = generateTableRows(periodicTasks);
+        }
     }
 
     function renderContracts(data) {
@@ -580,8 +658,76 @@ $userName = $_SESSION['user_name'] ?? '同工';
         formData.append('ticket_no', document.getElementById('eTicketNo').value);
         formData.append('amount', document.getElementById('eAmount').value);
         formData.append('repair_date', document.getElementById('eRepairDate').value);
+        
+        // 抓取廠商名稱
+        const vendorSelect = document.getElementById('eVendorSelect') ? document.getElementById('eVendorSelect').value : '內部維修';
+        const vendorName = (vendorSelect === 'manual') ? document.getElementById('eManualVendor').value : vendorSelect;
+        formData.append('vendor_name', vendorName);
+
+        // 抓取週期與自訂週數
+        const freq = document.getElementById('eFrequency') ? document.getElementById('eFrequency').value : 'none';
+        const cWeeks = document.getElementById('eCustomWeeks') ? document.getElementById('eCustomWeeks').value : '';
+        formData.append('frequency', freq);
+        formData.append('custom_weeks', cWeeks);
+
         const res = await fetch('/admin/public/index.php/api/facility/update_detail', { method:'POST', body:formData });
         if(res.ok) { alert('儲存成功'); closeModal('editModal'); fetchData(); }
+    };
+
+    // 打開發起需求彈窗
+    function openRepairModal() { 
+        document.getElementById('newRepairForm').reset();
+        if(document.getElementById('mManualVendor')) {
+            document.getElementById('mManualVendor').style.display = 'none';
+        }
+        document.getElementById('repairModal').style.display = 'flex'; 
+    }
+
+    // 送出發起需求表單
+    document.getElementById('newRepairForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const btn = e.target.querySelector('button[type="submit"]');
+        btn.disabled = true; btn.innerText = '處理中...';
+        
+        const category = document.getElementById('mCategory').value;
+        const project = document.getElementById('mProjectName').value;
+        const applicant = document.getElementById('mApplicant') ? document.getElementById('mApplicant').value : '<?= $userName ?>';
+        const remarks = document.getElementById('mRemarks').value;
+        
+        const vendorSelect = document.getElementById('mVendorSelect') ? document.getElementById('mVendorSelect').value : '內部維修';
+        const vendorName = (vendorSelect === 'manual') ? document.getElementById('mManualVendor').value : vendorSelect;
+
+        // 取得週期設定資料
+        const frequency = document.getElementById('mFrequency') ? document.getElementById('mFrequency').value : 'none';
+        const customWeeks = document.getElementById('mCustomWeeks') ? document.getElementById('mCustomWeeks').value : null;
+
+        try {
+            const res = await fetch('/admin/public/index.php/api/public/repair/submit', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    location: category + ' ' + project,
+                    description: remarks,
+                    reporter: applicant,
+                    manual_vendor: vendorName,
+                    // 將週期資料加入 payload 傳送給後端
+                    frequency: frequency,
+                    custom_weeks: customWeeks
+                })
+            });
+
+            const result = await res.json();
+            if (res.ok && result.status === 'success') {
+                alert('需求單已成功發起！');
+                closeModal('repairModal');
+                fetchData(); 
+            } else {
+                alert('發起失敗：' + (result.error || '伺服器錯誤'));
+            }
+        } catch(err) {
+            alert('系統連線異常');
+        }
+        btn.disabled = false; btn.innerText = '確認發起';
     };
 
     function closeModal(id) { document.getElementById(id).style.display = 'none'; }
@@ -607,12 +753,20 @@ $userName = $_SESSION['user_name'] ?? '同工';
     }
 
     async function archiveRepairTicket() {
-        if(!confirm('確認將此單據封存嗎？')) return;
+        if(!confirm('確認將此單據封存嗎？封存後會從進行中清單隱藏。')) return;
         const ticketNo = document.getElementById('eTicketNo').value;
-        const res = await fetch('/admin/public/index.php/api/facility/archive', {
-            method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ ticket_no: ticketNo })
-        });
-        if (res.ok) { alert('單據已成功封存。'); closeModal('editModal'); fetchData(); }
+        try {
+            const res = await fetch('/admin/public/index.php/api/facility/archive', {
+                method: 'POST', 
+                headers: {'Content-Type':'application/json'}, 
+                body: JSON.stringify({ ticket_no: ticketNo })
+            });
+            if (res.ok) { 
+                alert('單據已封存！'); 
+                closeModal('editModal'); 
+                fetchData(); 
+            }
+        } catch(e) { alert('系統連線異常'); }
     }
 
     function openMaintenanceModal(id = null) {
