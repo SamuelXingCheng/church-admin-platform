@@ -15,7 +15,24 @@
         .filter-label { font-size: 14px; font-weight: 600; color: #4a5568; margin-right: -5px; margin-left: 5px; }
 
         .ticket-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 4px; overflow: hidden; display: none; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; }
-        @media (min-width: 768px) { .ticket-table { display: table; } }
+        /* === 手機版深度優化 === */
+        @media (max-width: 768px) {
+            .header { flex-direction: column; align-items: stretch; border-bottom: none; gap: 15px; }
+            .header-actions { flex-direction: column; width: 100%; gap: 10px; }
+            .header-actions .btn-primary, .header-actions .btn-outline-secondary { width: 100%; text-align: center; box-sizing: border-box; padding: 12px; margin: 0; }
+            
+            .filter-bar { flex-direction: column; align-items: stretch; gap: 10px; }
+            .filter-bar input[type="text"], .filter-bar select, .filter-bar input[type="date"] { width: 100%; box-sizing: border-box; padding: 12px; font-size: 16px; /* 防止 iOS 點擊輸入框自動放大 */ }
+            .filter-label { margin-left: 0; margin-bottom: -5px; }
+            
+            .action-bar { flex-direction: column; gap: 10px; padding: 15px; }
+            .btn-generate { width: 100%; margin-left: 0; box-sizing: border-box; padding: 12px; }
+            #selectedCount { display: block; margin-bottom: 5px; }
+            
+            .card .card-header { flex-direction: column; align-items: flex-start; gap: 10px; }
+            .card .card-header .status-badge { align-self: flex-start; }
+            .card .btn-danger, .card .btn-view { display: block; width: 100%; text-align: center; padding: 12px; box-sizing: border-box; margin: 0 0 8px 0; }
+        }
         .ticket-table th, .ticket-table td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #edf2f7; font-size: 14px; vertical-align: middle; }
         .ticket-table th { background-color: #f8fafc; color: #4a5568; font-weight: 600; }
         

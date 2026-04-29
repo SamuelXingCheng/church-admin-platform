@@ -442,4 +442,37 @@ class Ticket
 
         return true;
     }
+
+    // ==========================================
+    // 修繕與採購專用：單據封存與刪除
+    // ==========================================
+
+    /**
+     * 封存修繕單 (隱藏但不刪除資料)
+     */
+    public static function archiveFacilityTicket($ticketNo) {
+        $db = Database::getConnection();
+        $stmt = $db->prepare("UPDATE tickets SET status = 'archived' WHERE ticket_no = ?");
+        return $stmt->execute([$ticketNo]);
+    }
+
+    /**
+     * 永久刪除修繕單與相關報價紀錄
+     */
+    public static function deleteFacilityTicket($ticketNo) {
+        $db = Database::getConnection();
+        
+        // 先取得 ticket_id
+        $stmt = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
+        $stmt->execute([$ticketNo]);
+        $ticketId = $stmt->fetchColumn();
+        
+        if ($ticketId) {
+            // 刪除附屬的報價單與明細，再刪除主單據
+            $db->prepare("DELETE FROM quotes WHERE ticket_id = ?")->execute([$ticketId]);
+            $db->prepare("DELETE FROM ticket_details WHERE ticket_id = ?")->execute([$ticketId]);
+            return $db->prepare("DELETE FROM tickets WHERE id = ?")->execute([$ticketId]);
+        }
+        return false;
+    }
 }

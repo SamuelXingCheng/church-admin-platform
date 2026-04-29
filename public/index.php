@@ -102,8 +102,9 @@ try {
             $controller->list();
             break;
         
-        // 軌道 A: 後台 - 歷史工單列表
+        // --- 遊覽車系統入口 ---
         case '/tickets':
+        case '/admin/tickets': // 增加相容路徑
             require_once BASE_PATH . '/views/admin/tickets.php';
             break;
 
@@ -238,12 +239,16 @@ try {
             $controller->submit();
             break;
 
-        // --- 軌道 C & D：大樓營運管理實體頁面 ---
+        // --- 大樓修繕系統入口 ---
         case '/facility':
-            require_once BASE_PATH . '/views/admin/facility.php'; break;
-        // 【新增】：資產與消耗品管理頁面
+        case '/admin/facility': // 增加相容路徑，解決您的報錯
+            require_once BASE_PATH . '/views/admin/facility.php';
+            break;
+        // --- 資產與消耗品管理頁面 ---
         case '/assets':
-            require_once BASE_PATH . '/views/admin/assets.php'; break;
+        case '/admin/assets': // 增加相容路徑
+            require_once BASE_PATH . '/views/admin/assets.php';
+            break;
 
         // --- 資產與消耗品 API ---
         case '/api/assets/consumables':
@@ -303,7 +308,16 @@ try {
         case '/api/facility/resolve':
             require_once BASE_PATH . '/app/Controllers/TicketController.php';
             (new TicketController())->resolveFacilityRepair(); break;
+        
+        // 【新增】：封存與刪除 API
+        case '/api/facility/archive':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->archiveFacilityTicket(); break;
             
+        case '/api/facility/delete':
+            require_once BASE_PATH . '/app/Controllers/TicketController.php';
+            (new TicketController())->deleteFacilityTicket(); break;
+
         case '/facility/approve': // 給主管用的螢幕簽名頁面
             require_once BASE_PATH . '/views/admin/facility_approval_sign.php'; break;
             
@@ -324,6 +338,11 @@ try {
         case '':
         case '/':
         case '/dashboard':
+        case '/admin/dashboard': // 增加相容路徑
+            if (isset($_SESSION['user_role']) && $_SESSION['user_role'] !== 'admin') {
+                header('Location: /admin/public/index.php/facility');
+                exit;
+            }
             require_once BASE_PATH . '/views/admin/dashboard.php';
             break;
 

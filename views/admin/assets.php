@@ -47,14 +47,32 @@ $userName = $_SESSION['user_name'] ?? '同工';
         .form-group input, .form-group select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
         .form-row { display: flex; gap: 10px; }
 
+        /* === 手機版深度優化 === */
         @media (max-width: 768px) {
+            .header { flex-direction: column; align-items: stretch; border-bottom: none; gap: 15px; }
+            .header > div { display: flex; flex-direction: column; width: 100%; gap: 10px; }
+            .header > div .btn { width: 100%; text-align: center; box-sizing: border-box; padding: 12px; margin: 0; }
+            .header > div span { text-align: center; display: block; }
+
+            .toolbar { flex-direction: column; align-items: stretch; gap: 10px; }
+            .toolbar > div { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+            .search-box, .toolbar .btn { width: 100%; box-sizing: border-box; padding: 12px; margin: 0; font-size: 16px; }
+
             table, thead, tbody, th, td, tr { display: block; }
             thead tr { display: none; }
-            tr { margin-bottom: 15px; border: 1px solid var(--border-color); border-radius: 6px; padding: 0; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
-            td { text-align: right; padding: 12px; padding-left: 45%; position: relative; border-bottom: 1px dashed #eee; font-size: 13px; }
+            tr { margin-bottom: 15px; border: 1px solid var(--border-color); border-radius: 8px; padding: 0; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.04); }
+            td { text-align: right; padding: 12px 15px; padding-left: 40%; position: relative; border-bottom: 1px dashed #edf2f7; font-size: 13px; }
             td::before { content: attr(data-label); position: absolute; left: 15px; font-weight: 600; color: #718096; }
-            td:first-child { text-align: left; padding: 15px; background: #f8fafc; font-size: 15px; font-weight: bold; border-bottom: 2px solid var(--border-color); }
+            td:first-child { text-align: left; padding: 15px; background: #f8fafc; font-size: 15px; font-weight: 700; border-bottom: 1px solid var(--border-color); border-radius: 8px 8px 0 0; }
             td:first-child::before { display: none; }
+
+            /* 獨立優化操作區塊為大按鈕 */
+            td[data-label="操作"], td[data-label="操作 (異動)"] { padding-left: 15px !important; text-align: left !important; background: #fcfcfc; border-radius: 0 0 8px 8px; }
+            td[data-label="操作"]::before, td[data-label="操作 (異動)"]::before { position: relative !important; left: 0 !important; display: block; margin-bottom: 10px; color: var(--primary-navy); }
+            td[data-label="操作"] .btn, td[data-label="操作 (異動)"] .btn { display: block; width: 100%; margin-bottom: 8px; padding: 12px; font-size: 14px; text-align: center; box-sizing: border-box; }
+            td[data-label="操作"] .btn:last-child, td[data-label="操作 (異動)"] .btn:last-child { margin-bottom: 0; }
+
+            .form-row { flex-direction: column; gap: 0; }
         }
     </style>
 </head>

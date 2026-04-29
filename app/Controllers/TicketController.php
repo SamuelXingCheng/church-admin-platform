@@ -461,26 +461,28 @@ class TicketController
         echo json_encode(['status' => 'success', 'data' => $applicants]);
     }
 
-    /**
-     * API: 取得大樓營運概況 (軌道 C & D)
-     */
-    public function getFacilityOverview(): void {
+    // ==========================================
+    // 大樓營運管理 (Track C & D) 共用 API
+    // ==========================================
+
+    public function getFacilityOverview() {
         header('Content-Type: application/json; charset=utf-8');
         try {
-            require_once BASE_PATH . '/app/Models/Contract.php';
+            // 確保有引入兩個模型
+            require_once BASE_PATH . '/app/Models/Ticket.php';
+            require_once BASE_PATH . '/app/Models/Maintenance.php'; 
+
+            $data = [
+                // 抓取修繕單
+                'repairs' => Ticket::getBuildingRepairs(),
+                
+                // 【核心修復】：抓取定期保養排程
+                'contracts' => Maintenance::getAllSchedules() 
+            ];
             
-            $repairs = Ticket::getBuildingRepairs();
-            $contracts = Contract::getAll();
-            
-            echo json_encode([
-                'status' => 'success',
-                'data' => [
-                    'repairs' => $repairs,
-                    'contracts' => $contracts
-                ]
-            ]);
+            echo json_encode(['status' => 'success', 'data' => $data]);
         } catch (Exception $e) {
-            http_response_code(500);
+            http_response_code(500); 
             echo json_encode(['error' => $e->getMessage()]);
         }
     }
@@ -586,6 +588,32 @@ class TicketController
         } catch (Exception $e) {
             http_response_code(500); 
             echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
+
+    // ==========================================
+    // 修繕與採購專用：封存與刪除 API
+    // ==========================================
+
+    public function archiveFacilityTicket() {
+        header('Content-Type: application/json; charset=utf-8');
+        $input = json_decode(file_get_contents('php://input'), true);
+        try {
+            Ticket::archiveFacilityTicket($input['ticket_no']);
+            echo json_encode(['status' => 'success']);
+        } catch (Exception $e) {
+            http_response_code(500); echo json_encode(['error' => $e->getMessage()]);
+        }
+    }
+
+    public function deleteFacilityTicket() {
+        header('Content-Type: application/json; charset=utf-8');
+        $input = json_decode(file_get_contents('php://input'), true);
+        try {
+            Ticket::deleteFacilityTicket($input['ticket_no']);
+            echo json_encode(['status' => 'success']);
+        } catch (Exception $e) {
+            http_response_code(500); echo json_encode(['error' => $e->getMessage()]);
         }
     }
 
