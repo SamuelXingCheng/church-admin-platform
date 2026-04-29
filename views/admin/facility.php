@@ -151,7 +151,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
                     <option value="[修繕]">設備修繕</option>
                     <option value="[採購]">設備採購</option>
                     <option value="[耗材]">消耗品採購</option>
-                    <option value="[行政]">行政庶務</option>
+                    <option value="[行政]" class="admin-only">行政庶務</option> </select>
                 </select>
             </div>
             <div class="form-group">
@@ -291,7 +291,7 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 <option value="[修繕]">設備修繕</option>
                 <option value="[採購]">設備採購</option>
                 <option value="[耗材]">消耗品</option>
-                <option value="[行政]">行政庶務</option>
+                <option value="[行政]" class="admin-only">行政庶務</option> </select>
             </select>
             <select id="filterVendor" class="list-filter-select" onchange="applyListFilter()">
                 <option value="all">所有處理方</option>
@@ -453,6 +453,9 @@ $userName = $_SESSION['user_name'] ?? '同工';
         const vendor = document.getElementById('filterVendor').value;
         const status = document.getElementById('filterStatus').value;
         let filtered = allRepairs.filter(t => {
+            // 【加上這一行】：如果不是管理員，就把包含 [行政] 的單據剔除
+            if (userRole !== 'admin' && t.project_name.includes('[行政]')) return false;
+
             if (status === 'active' && t.status === 'archived') return false;
             if (cat !== 'all' && !t.project_name.includes(cat)) return false;
             const isInternal = (t.vendor_name === '內部維修' || !t.vendor_name);
@@ -466,6 +469,9 @@ $userName = $_SESSION['user_name'] ?? '同工';
     function buildCalendarEvents(data) {
         calendarEventsData = [];
         data.repairs.forEach(t => {
+            // 【加上這一行】：如果不是管理員，行事曆就不載入 [行政] 事件
+            if (userRole !== 'admin' && t.project_name.includes('[行政]')) return;
+
             if (t.status === 'archived') return;
             const isInternal = (t.vendor_name === '內部維修' || !t.vendor_name);
             const date = t.start_date || (t.created_at || '').split(' ')[0];
