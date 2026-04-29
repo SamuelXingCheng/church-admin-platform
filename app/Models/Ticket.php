@@ -414,25 +414,33 @@ class Ticket
     }
 
     /**
-     * 已處理 (結案)
+     * 已處理 (結案) 並自動展延週期任務 - 固定原定日期基準版
      */
     public static function resolveFacilityRepair($ticketNo, $amount, $resolveDate, $note, $processedBy) {
         $db = Database::getConnection();
-        $stmt = $db->prepare("SELECT id FROM tickets WHERE ticket_no = ?");
-        $stmt->execute([$ticketNo]);
-        $ticketId = $stmt->fetchColumn();
         
-        if (!$ticketId) return false;
+        // 1. 取得原始工單資料 (包含 start_date 作為下次推算基準)
+        $stmt = $db->prepare("
+            SELECT t.id, t.type, t.sub_category, t.applicant_name, 
+                   d.project_name, d.remarks, d.start_date,
+                   (SELECT vendor_name_manual FROM quotes WHERE ticket_id = t.id AND is_selected = 1 LIMIT 1) as vendor_name
+            FROM tickets t
+            LEFT JOIN ticket_details d ON t.id = d.ticket_id
+            WHERE t.ticket_no = ?
+        ");
+        $stmt->execute([$ticketNo]);
+        $ticketData = $stmt->fetch(PDO::FETCH_ASSOC);
+        
+        if (!$ticketData) return false;
+        $ticketId = $ticketData['id'];
 
-        // 1. 更新工單狀態為已結案 closed
+        // 2. 執行結案邏輯 (更新狀態、金額、結案備註)
         $db->prepare("UPDATE tickets SET status = 'closed', updated_at = CURRENT_TIMESTAMP WHERE id = ?")->execute([$ticketId]);
 
-        // 2. 更新實際完成日期
         if (!empty($resolveDate)) {
             $db->prepare("UPDATE ticket_details SET end_date = ? WHERE ticket_id = ?")->execute([$resolveDate, $ticketId]);
         }
 
-        // 3. 更新最終花費金額
         if ($amount !== '' && $amount !== null) {
             $qStmt = $db->prepare("SELECT id FROM quotes WHERE ticket_id = ? AND is_selected = 1");
             $qStmt->execute([$ticketId]);
@@ -445,9 +453,45 @@ class Ticket
             }
         }
 
-        // 4. 將結案說明寫入備註 (Remarks)
         if (!empty($note)) {
             $db->prepare("UPDATE ticket_details SET remarks = CONCAT(IFNULL(remarks, ''), '\n[結案紀錄 ', CURRENT_DATE, ']: ', ?) WHERE ticket_id = ?")->execute([$note, $ticketId]);
+        }
+
+        // 3. 自動展延週期任務 (建立下一期新單，以「原預計日期」為基準)
+        if (!empty($ticketData['remarks']) && strpos($ticketData['remarks'], '【週期設定】：固定') !== false) {
+            preg_match('/【週期設定】：固定 (.*?) 執行/', $ticketData['remarks'], $matches);
+            if (!empty($matches[1])) {
+                $cycleText = trim($matches[1]);
+                $nextDateStr = '';
+                
+                if ($cycleText === '每天') $nextDateStr = '+1 day';
+                elseif ($cycleText === '每週') $nextDateStr = '+1 week';
+                elseif ($cycleText === '每月') $nextDateStr = '+1 month';
+                elseif ($cycleText === '每季') $nextDateStr = '+3 months';
+                elseif ($cycleText === '每年') $nextDateStr = '+1 year';
+                elseif (preg_match('/每 (\d+) 週/', $cycleText, $weekMatches)) {
+                    $nextDateStr = '+' . $weekMatches[1] . ' weeks';
+                }
+
+                if ($nextDateStr !== '') {
+                    // 【核心修改】：使用原始預計日期 (start_date) 作為基準，而非實際完成日
+                    $baseDate = !empty($ticketData['start_date']) ? $ticketData['start_date'] : date('Y-m-d');
+                    $nextDate = date('Y-m-d', strtotime($baseDate . ' ' . $nextDateStr));
+
+                    $newTicketNo = 'TKT-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4));
+                    
+                    $stmtNew = $db->prepare("INSERT INTO tickets (ticket_no, type, sub_category, status, current_step, total_steps, applicant_name) VALUES (?, ?, ?, 'pending', 1, 1, ?)");
+                    $stmtNew->execute([$newTicketNo, $ticketData['type'], $ticketData['sub_category'], $ticketData['applicant_name']]);
+                    $newTicketId = $db->lastInsertId();
+
+                    $stmtNewDetails = $db->prepare("INSERT INTO ticket_details (ticket_id, project_name, start_date, remarks) VALUES (?, ?, ?, ?)");
+                    $stmtNewDetails->execute([$newTicketId, $ticketData['project_name'], $nextDate, $ticketData['remarks']]);
+
+                    $vendor = $ticketData['vendor_name'] ?: '內部維修';
+                    $stmtNewQuote = $db->prepare("INSERT INTO quotes (ticket_id, vendor_name_manual, amount, is_selected) VALUES (?, ?, 0, 1)");
+                    $stmtNewQuote->execute([$newTicketId, $vendor]);
+                }
+            }
         }
 
         return true;

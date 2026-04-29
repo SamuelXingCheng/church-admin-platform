@@ -437,11 +437,9 @@ $userName = $_SESSION['user_name'] ?? '同工';
         if (window.innerWidth <= 768) row.classList.toggle('expanded');
     }
 
-    // 產生表格內容的共用函式
+    // 1. 產生表格內容的函式 (加入本月醒目标示)
     function generateTableRows(data) {
-        if (!data || data.length === 0) {
-            return '<tr><td colspan="5" style="text-align:center; padding:30px; color:#a0aec0;">目前無單據</td></tr>';
-        }
+        if (!data || data.length === 0) return '';
 
         return data.map(t => {
             const isInternal = (t.vendor_name === '內部維修' || !t.vendor_name);
@@ -475,9 +473,22 @@ $userName = $_SESSION['user_name'] ?? '同工';
                 cycleBadge = `<span class="badge" style="background:#e6fffa; color:#2c7a7b; border: 1px solid #b2f5ea; margin-left:8px; font-size:11px;">[ ${cycleText} ]</span>`;
             }
 
+            // ====== 【核心新增】：本月任務特別標示 ======
+            let thisMonthBadge = '';
+            let rowStyle = '';
+            if (t.status !== 'closed' && t.status !== 'archived' && dateDisplay) {
+                const tDate = new Date(dateDisplay);
+                const now = new Date();
+                // 判斷是否為本月
+                if (tDate.getFullYear() === now.getFullYear() && tDate.getMonth() === now.getMonth()) {
+                    thisMonthBadge = `<span class="badge" style="background:#dd6b20; color:#fff; margin-left:8px; font-size:11px; letter-spacing: 1px;">本月需完成</span>`;
+                    rowStyle = 'background-color: #fffaf0;'; // 淡淡的橘黃色背景
+                }
+            }
+
             return `
-            <tr class="repair-row" onclick="toggleMobileRow(this)">
-                <td data-label="項目名稱"><strong>${projectName}</strong>${cycleBadge}<span class="toggle-icon">▼</span></td>
+            <tr class="repair-row" style="${rowStyle}" onclick="toggleMobileRow(this)">
+                <td data-label="項目名稱"><strong>${projectName}</strong>${cycleBadge}${thisMonthBadge}<span class="toggle-icon">▼</span></td>
                 <td data-label="負責廠商">${t.vendor_name || '內部處理'}</td>
                 <td data-label="目前狀態"><span class="badge" style="${badgeStyle}">${statusLabel}</span></td>
                 <td data-label="預計日期">${dateDisplay}</td>
@@ -489,13 +500,63 @@ $userName = $_SESSION['user_name'] ?? '同工';
         }).join('');
     }
 
+    // 2. 負責將資料分組排序的函式
+    function buildGroupedTableHTML(tasks) {
+        if (!tasks || tasks.length === 0) {
+            return '<tr><td colspan="5" style="text-align:center; padding:30px; color:#a0aec0;">目前無符合條件的資料</td></tr>';
+        }
+
+        // 定義要分類的群組
+        const groups = {
+            '[修繕]': { title: '設備修繕', data: [] },
+            '[行政]': { title: '行政庶務', data: [] },
+            '[採購]': { title: '設備採購', data: [] },
+            '[耗材]': { title: '消耗品', data: [] },
+            '其他': { title: '其他未分類項目', data: [] }
+        };
+
+        // 將任務歸類到對應的群組中
+        tasks.forEach(t => {
+            let placed = false;
+            for (let key in groups) {
+                if (key !== '其他' && t.project_name.includes(key)) {
+                    groups[key].data.push(t);
+                    placed = true;
+                    break;
+                }
+            }
+            if (!placed) groups['其他'].data.push(t);
+        });
+
+        let html = '';
+        for (let key in groups) {
+            if (groups[key].data.length > 0) {
+                // 【排序邏輯】：依據日期排序，越早的排在越上面 (Ascending)
+                groups[key].data.sort((a, b) => {
+                    const dateA = new Date(a.start_date || a.created_at || '9999-12-31').getTime();
+                    const dateB = new Date(b.start_date || b.created_at || '9999-12-31').getTime();
+                    return dateA - dateB;
+                });
+
+                // 加入群組的標題列
+                html += `<tr style="background-color: #edf2f7;"><td colspan="5" style="font-weight: 700; color: var(--secondary-grey); padding: 8px 15px; border-bottom: 2px solid var(--border-color); font-size: 13px;">❖ ${groups[key].title} 區塊</td></tr>`;
+                
+                // 將排序好的資料轉成 HTML
+                html += generateTableRows(groups[key].data);
+            }
+        }
+        return html;
+    }
+
+    // 3. 主渲染函式 (分流一般任務與週期任務)
     function renderRepairs(data) {
         const periodicTasks = data.filter(t => t.remarks && t.remarks.includes('【週期設定】'));
         const normalTasks = data.filter(t => !(t.remarks && t.remarks.includes('【週期設定】')));
 
-        document.getElementById('repairList').innerHTML = generateTableRows(normalTasks);
+        // 使用新的群組渲染函式
+        document.getElementById('repairList').innerHTML = buildGroupedTableHTML(normalTasks);
         if (document.getElementById('periodicList')) {
-            document.getElementById('periodicList').innerHTML = generateTableRows(periodicTasks);
+            document.getElementById('periodicList').innerHTML = buildGroupedTableHTML(periodicTasks);
         }
     }
 
